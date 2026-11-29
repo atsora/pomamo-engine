@@ -24,5 +24,11 @@ namespace Lemoine.ModelDAO
     /// </summary>
     /// <param name="machineFilterItemToDelete"></param>
     void DeleteMachineFilterItem(IMachineFilterItem machineFilterItemToDelete);
+
+    /// <summary>
+    /// Delete a machine filter item from the items of its machine filter
+    /// </summary>
+    /// <param name="machineFilterItemToDelete">nullable: nothing is done if null</param>
+    System.Threading.Tasks.Task DeleteMachineFilterItemAsync (IMachineFilterItem machineFilterItemToDelete);
   }
 }

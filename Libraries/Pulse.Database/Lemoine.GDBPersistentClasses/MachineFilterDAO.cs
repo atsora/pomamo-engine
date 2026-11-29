@@ -52,5 +52,16 @@ namespace Lemoine.GDBPersistentClasses
       }
       NHibernateHelper.GetCurrentSession().Delete(machineFilterItemToDelete);
     }
+
+    /// <summary>
+    /// <see cref="Lemoine.ModelDAO.IMachineFilterDAO.DeleteMachineFilterItemAsync" />
+    /// </summary>
+    public async System.Threading.Tasks.Task DeleteMachineFilterItemAsync (IMachineFilterItem machineFilterItemToDelete)
+    {
+      if (machineFilterItemToDelete is null) {
+        return;
+      }
+      await NHibernateHelper.GetCurrentSession ().DeleteAsync (machineFilterItemToDelete);
+    }
   }
 }
