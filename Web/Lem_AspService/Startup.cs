@@ -91,6 +91,7 @@ namespace Lem_AspService
         typeof (Lemoine.Web.Cache.FlushCacheService).Assembly
         , typeof (Pulse.Web.Machine.GroupService).Assembly
         , typeof (Lemoine.WebService.ServiceHelper).Assembly
+        , typeof (Lemoine.WebMiddleware.OpenApi.OpenApiService).Assembly
         , typeof (Lemoine.Web.ProductionMachiningStatus.CurrentMachineStateTemplateOperation.CurrentMachineStateTemplateOperationRequestDTO).Assembly
       };
       services.AddSingleton<IServiceAssembliesResolver> ((IServiceProvider sp) => new DefaultServiceAssemblies (serviceAssemblies, sp.GetService<IExtensionsLoader> ()));
