@@ -144,7 +144,12 @@ namespace Lemoine.I18N
             }
             else {
               try {
-                cultureInfo = CultureInfo.CreateSpecificCulture (locale);
+                // The culture of the file name as it is: Catalog.fr.txt is the neutral culture fr, and
+                // Catalog.fr-FR.txt the specific culture fr-FR, that overrides some translations of fr.
+                // A request in fr-FR reads fr-FR first, then fr, its parent (see CachedCatalog.GetString),
+                // and a request in fr reads fr only (not CreateSpecificCulture: fr would be loaded as fr-FR,
+                // and then never found for fr)
+                cultureInfo = CultureInfo.GetCultureInfo (locale);
               }
               catch (Exception ex) {
                 log.Error ($"LoadFromDirectory: invalid locale in {path}", ex);
