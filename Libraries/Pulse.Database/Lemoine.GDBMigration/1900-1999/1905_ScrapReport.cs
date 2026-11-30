@@ -123,7 +123,7 @@ namespace Lemoine.GDBMigration
                         new Column (TableName.SCRAP_REASON_REPORT + "id", DbType.Int32, ColumnProperty.PrimaryKeyWithIdentity),
                         new Column (ColumnName.MODIFICATION_ID, DbType.Int64, ColumnProperty.NotNull),
                         new Column (ColumnName.MACHINE_ID, DbType.Int32, ColumnProperty.NotNull),
-                        new Column (ColumnName.NON_CONFORMANCE_REASON_ID, DbType.Int32, ColumnProperty.PrimaryKey),
+                        new Column (ColumnName.NON_CONFORMANCE_REASON_ID, DbType.Int32, ColumnProperty.NotNull),
                         new Column ("scrapreasonquantity", DbType.Int32, ColumnProperty.NotNull));
       Database.GenerateForeignKey (TableName.SCRAP_REASON_REPORT, ColumnName.MODIFICATION_ID,
                                   TableName.SCRAP_REPORT, ColumnName.MODIFICATION_ID,
