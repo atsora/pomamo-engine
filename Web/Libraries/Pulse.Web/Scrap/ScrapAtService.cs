@@ -151,23 +151,24 @@ namespace Pulse.Web.Scrap
         using (var transaction = session.BeginReadOnlyTransaction ("Web.Scrap.ScrapAt")) {
           var operationSlot = await ModelDAOHelper.DAOFactory.OperationSlotDAO
             .FindAtAsync (machine, operationSlotDateTime);
-          if (operationSlot is null) {
-            log.Error ($"GetAsync: no operation slot at {operationSlotDateTime}");
-            return new ErrorDTO ("No operation slot at the specified time",
-              ErrorStatus.NotApplicable);
-          }
-          if (operationSlot.Operation is null) {
-            log.Error ($"GetAsync: no operation at {operationSlotDateTime}");
-            return new ErrorDTO ("No operation at the specified time",
-              ErrorStatus.NotApplicable);
-          }
-          if (!operationSlot.DateTimeRange.Lower.HasValue) {
-            log.Error ($"GetAsync: operation slot {operationSlot.DateTimeRange} with no start");
-            return new ErrorDTO ("Operation slot with no start",
-              ErrorStatus.NotApplicable);
+          if ((operationSlot is null) || (operationSlot.Operation is null)) {
+            // No operation: the period between the previous and the next operations, with no part,
+            // so that the client can still display it and navigate from it
+            if (log.IsDebugEnabled) {
+              log.Debug ($"GetAsync: no operation at {operationSlotDateTime}");
+            }
+            SetNoOperationPeriod (response, machine, operationSlotDateTime, currentOperationSlotDateTime);
+            return response;
           }
           bool currentOperationSlot = operationSlot.DateTimeRange.ContainsElement (currentOperationSlotDateTime);
           response.SetOperationSlot (operationSlot, currentOperationSlot);
+          if (!operationSlot.DateTimeRange.Lower.HasValue) {
+            // Not expected: the whole operation slot, with no part to declare
+            log.Error ($"GetAsync: operation slot {operationSlot.DateTimeRange} with no start");
+            response.Current = currentOperationSlot;
+            SetEmptyPeriod (response, operationSlot.DateTimeRange);
+            return response;
+          }
           // Active reports only (not replaced by a newer version), bounded
           var existingReports = (await ModelDAOHelper.DAOFactory.ScrapReportDAO
             .FindOverlapsRangeAsync (machine, operationSlot.DateTimeRange))
@@ -268,6 +269,59 @@ namespace Pulse.Web.Scrap
           return response;
         }
       }
+    }
+
+    /// <summary>
+    /// Set a period with no part to declare: no Range, the period in ExtendedRange
+    /// </summary>
+    /// <param name="response">not null</param>
+    /// <param name="range">period</param>
+    static void SetEmptyPeriod (ScrapAtResponseDTO response, UtcDateTimeRange range)
+    {
+      response.Range = "";
+      response.ExtendedRange = range.ToString (ConvertDTO.DateTimeUtcToIsoString);
+      response.FullCycleCount = 0;
+      response.TotalCount = 0;
+    }
+
+    /// <summary>
+    /// Set the period with no operation that contains a date/time:
+    /// from the end of the previous operation (-oo if none) to the start of the next one (open if none, current period).
+    /// OperationSlot is this period, with no operation.
+    /// To be run in a session
+    /// </summary>
+    /// <param name="response">not null</param>
+    /// <param name="machine">not null</param>
+    /// <param name="dateTime">date/time with no operation</param>
+    /// <param name="currentOperationSlotDateTime">date/time of the current operation slot</param>
+    static void SetNoOperationPeriod (ScrapAtResponseDTO response, IMonitoredMachine machine, DateTime dateTime, DateTime currentOperationSlotDateTime)
+    {
+      var previous = ModelDAOHelper.DAOFactory.OperationSlotDAO
+        .GetLastOperationNotNullBefore (machine, dateTime);
+      DateTime? lower = null;
+      if ((previous is not null) && previous.DateTimeRange.Upper.HasValue
+        && (previous.DateTimeRange.Upper.Value <= dateTime)) {
+        lower = previous.DateTimeRange.Upper.Value;
+      }
+
+      IOperationSlot next = null;
+      var now = DateTime.UtcNow;
+      if (dateTime < now) {
+        next = ModelDAOHelper.DAOFactory.OperationSlotDAO
+          .FindOverlapsRangeAscending (machine, new UtcDateTimeRange (dateTime, now, "(]"), TimeSpan.FromDays (7))
+          .FirstOrDefault (s => (s.Operation is not null) && s.DateTimeRange.Lower.HasValue && (dateTime < s.DateTimeRange.Lower.Value));
+      }
+      DateTime? upper = next?.DateTimeRange.Lower.Value;
+
+      var range = new UtcDateTimeRange (new LowerBound<DateTime> (lower), new UpperBound<DateTime> (upper),
+        lower.HasValue ? "[)" : "()");
+      var current = next is null;
+      response.Current = current;
+      response.OperationSlot = new ScrapAtOperationSlotDTO {
+        Current = current || range.ContainsElement (currentOperationSlotDateTime),
+        Range = range.ToString (ConvertDTO.DateTimeUtcToIsoString),
+      };
+      SetEmptyPeriod (response, range);
     }
   }
 }
