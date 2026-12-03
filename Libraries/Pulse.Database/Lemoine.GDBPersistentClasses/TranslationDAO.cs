@@ -3340,6 +3340,86 @@ namespace Lemoine.GDBPersistentClasses
         InsertDefaultValue (translation);
       }
 
+      {
+        ITranslation translation = new Translation ("", "ProductionStateUnplanned");
+        translation.TranslationValue = "Unplanned stop";
+        InsertDefaultValue (translation);
+      }
+      {
+        ITranslation translation = new Translation ("fr", "ProductionStateUnplanned");
+        translation.TranslationValue = "Arrêt non planifié";
+        InsertDefaultValue (translation);
+      }
+      {
+        ITranslation translation = new Translation ("de", "ProductionStateUnplanned");
+        translation.TranslationValue = "Ungeplanter Stillstand";
+        InsertDefaultValue (translation);
+      }
+
+      {
+        ITranslation translation = new Translation ("", "ProductionStatePlanned");
+        translation.TranslationValue = "Planned stop";
+        InsertDefaultValue (translation);
+      }
+      {
+        ITranslation translation = new Translation ("fr", "ProductionStatePlanned");
+        translation.TranslationValue = "Arrêt planifié";
+        InsertDefaultValue (translation);
+      }
+      {
+        ITranslation translation = new Translation ("de", "ProductionStatePlanned");
+        translation.TranslationValue = "Geplanter Stillstand";
+        InsertDefaultValue (translation);
+      }
+
+      {
+        ITranslation translation = new Translation ("", "ProductionStateUnscheduled");
+        translation.TranslationValue = "Unscheduled";
+        InsertDefaultValue (translation);
+      }
+      {
+        ITranslation translation = new Translation ("fr", "ProductionStateUnscheduled");
+        translation.TranslationValue = "Non planifié";
+        InsertDefaultValue (translation);
+      }
+      {
+        ITranslation translation = new Translation ("de", "ProductionStateUnscheduled");
+        translation.TranslationValue = "Nicht eingeplant";
+        InsertDefaultValue (translation);
+      }
+
+      {
+        ITranslation translation = new Translation ("", "ProductionStateSetup");
+        translation.TranslationValue = "Setup";
+        InsertDefaultValue (translation);
+      }
+      {
+        ITranslation translation = new Translation ("fr", "ProductionStateSetup");
+        translation.TranslationValue = "Réglage";
+        InsertDefaultValue (translation);
+      }
+      {
+        ITranslation translation = new Translation ("de", "ProductionStateSetup");
+        translation.TranslationValue = "Rüsten";
+        InsertDefaultValue (translation);
+      }
+
+      {
+        ITranslation translation = new Translation ("", "ProductionStateUnknown");
+        translation.TranslationValue = "Unknown";
+        InsertDefaultValue (translation);
+      }
+      {
+        ITranslation translation = new Translation ("fr", "ProductionStateUnknown");
+        translation.TranslationValue = "Inconnu";
+        InsertDefaultValue (translation);
+      }
+      {
+        ITranslation translation = new Translation ("de", "ProductionStateUnknown");
+        translation.TranslationValue = "Unbekannt";
+        InsertDefaultValue (translation);
+      }
+
       // Shift
       {
         ITranslation translation = new Translation ("", "NoShift");
