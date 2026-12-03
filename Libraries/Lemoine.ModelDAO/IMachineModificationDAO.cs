@@ -260,5 +260,15 @@ namespace Lemoine.ModelDAO
     /// <param name="minId">Minimum ID of the modifications returned (strict)</param>
     /// <returns></returns>
     IList<IMachineModification> FindByRevision (IRevision revision, long minId);
+
+    /// <summary>
+    /// Get the last top modification (greatest id, no parent modification) of a machine,
+    /// of a revision if one is specified.
+    /// Only the partition of the machine is read
+    /// </summary>
+    /// <param name="machine">not null</param>
+    /// <param name="revision">nullable: null for the last modification whatever its revision</param>
+    /// <returns>null if there is no such modification on the machine</returns>
+    Task<IMachineModification> FindLastTopAsync (IMachine machine, IRevision revision);
   }
 }

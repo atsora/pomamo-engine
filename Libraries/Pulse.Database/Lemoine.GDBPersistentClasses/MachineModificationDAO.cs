@@ -981,5 +981,29 @@ WHERE table_schema='pgfkpart'
         .Add (Restrictions.Gt ("Id", minId))
         .List<IMachineModification> ();
     }
+
+    /// <summary>
+    /// <see cref="IMachineModificationDAO"/>
+    /// </summary>
+    /// <param name="machine">not null</param>
+    /// <param name="revision">nullable</param>
+    /// <returns></returns>
+    public async Task<IMachineModification> FindLastTopAsync (IMachine machine, IRevision revision)
+    {
+      Debug.Assert (null != machine);
+
+      var criteria = NHibernateHelper.GetCurrentSession ()
+        .CreateCriteria<MachineModification> ()
+        .Add (Restrictions.Eq ("ModificationMachine.Id", machine.Id)) // Partition of the machine
+        .Add (Restrictions.IsNull ("ParentGlobal"))
+        .Add (Restrictions.IsNull ("ParentMachine"));
+      if (null != revision) {
+        criteria = criteria.Add (Restrictions.Eq ("Revision", revision));
+      }
+      return await criteria
+        .AddOrder (Order.Desc ("Id"))
+        .SetMaxResults (1)
+        .UniqueResultAsync<IMachineModification> ();
+    }
   }
 }

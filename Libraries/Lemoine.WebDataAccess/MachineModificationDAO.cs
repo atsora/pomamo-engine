@@ -105,6 +105,10 @@ namespace Lemoine.WebDataAccess
     {
       throw new NotImplementedException();
     }
+    public Task<IMachineModification> FindLastTopAsync (IMachine machine, IRevision revision)
+    {
+      throw new NotImplementedException ();
+    }
     public bool Delete (IMachine machine, AnalysisStatus analysisStatus, IChecked checkedThread, int itemNumberByStep, int maxNumberOfModifications, DateTime? maxRunningDateTime)
     {
       throw new NotImplementedException ();
