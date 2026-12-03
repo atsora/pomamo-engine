@@ -1,4 +1,5 @@
 // Copyright (C) 2009-2023 Lemoine Automation Technologies
+// Copyright (C) 2026 Atsora Solutions
 //
 // SPDX-License-Identifier: Apache-2.0
 
@@ -24,7 +25,28 @@ namespace Lemoine.Plugin.GroupSequential
     Configuration m_configuration;
     IEnumerable<IGroup> m_groups = null;
 
-    (IMachine machine, UtcDateTimeRange range, IEnumerable<IObservationStateSlot> slots) m_preLoadObservationStateSlots = (null, null, null);
+    /// <summary>
+    /// Immutable pre-loaded observation state slots
+    /// </summary>
+    sealed class PreLoad
+    {
+      public PreLoad (int machineId, UtcDateTimeRange range, IList<IObservationStateSlot> slots)
+      {
+        this.MachineId = machineId;
+        this.Range = range;
+        this.Slots = slots;
+      }
+
+      public int MachineId { get; }
+      public UtcDateTimeRange Range { get; }
+      public IList<IObservationStateSlot> Slots { get; }
+    }
+
+    /// <summary>
+    /// Pre-loaded observation state slots, shared by the parallel requests:
+    /// replaced as a whole and read only once by each request
+    /// </summary>
+    volatile PreLoad m_preLoadObservationStateSlots = null;
 
     public bool Initialize ()
     {
@@ -139,24 +161,30 @@ namespace Lemoine.Plugin.GroupSequential
     {
       Debug.Assert (null != machine);
 
-      if (machine.Id != (m_preLoadObservationStateSlots.machine?.Id ?? 0)) {
-        m_preLoadObservationStateSlots = (null, null, null);
+      // Read m_preLoadObservationStateSlots only once: it may be replaced by a parallel request
+      var preLoad = m_preLoadObservationStateSlots;
+      if ((null != preLoad) && (machine.Id != preLoad.MachineId)) {
+        preLoad = null;
       }
 
       if ((null != preLoadRange)
-        && ((null == m_preLoadObservationStateSlots.range) || (null == m_preLoadObservationStateSlots.slots)
-          || !m_preLoadObservationStateSlots.range.ContainsRange (range))) {
+        && ((preLoad is null) || !preLoad.Range.ContainsRange (range))) {
         // Pre-load another set of observation state slots
         using (var session = ModelDAOHelper.DAOFactory.OpenSession ()) {
-          m_preLoadObservationStateSlots = (machine, preLoadRange, ModelDAOHelper.DAOFactory.ObservationStateSlotDAO
-            .FindOverlapsRange (machine, preLoadRange));
+          preLoad = new PreLoad (machine.Id, preLoadRange, ModelDAOHelper.DAOFactory.ObservationStateSlotDAO
+            .FindOverlapsRange (machine, preLoadRange)
+            .ToList ());
+          m_preLoadObservationStateSlots = preLoad;
         }
       }
 
-      if ((null != m_preLoadObservationStateSlots.range)
-        && (m_preLoadObservationStateSlots.range.ContainsRange (range))) {
-        return m_preLoadObservationStateSlots.slots
-          .Where (s => s.DateTimeRange.Overlaps (range));
+      if ((null != preLoad)
+        && (preLoad.Range.ContainsRange (range))) {
+        // Note: only the date/time range and the production property of the slots are used,
+        // no association is lazily loaded later
+        return preLoad.Slots
+          .Where (s => s.DateTimeRange.Overlaps (range))
+          .ToList ();
       }
       else {
         using (var session = ModelDAOHelper.DAOFactory.OpenSession ()) {

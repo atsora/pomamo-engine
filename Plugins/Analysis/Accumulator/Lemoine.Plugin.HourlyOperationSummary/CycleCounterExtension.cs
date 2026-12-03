@@ -1,4 +1,5 @@
 // Copyright (C) 2009-2023 Lemoine Automation Technologies
+// Copyright (C) 2026 Atsora Solutions
 //
 // SPDX-License-Identifier: Apache-2.0
 
@@ -16,16 +17,39 @@ using Lemoine.ModelDAO;
 
 namespace Lemoine.Plugin.HourlyOperationSummary
 {
+  /// <summary>
+  /// Cycle counter extension from the hourly operation summaries
+  ///
+  /// Note: an instance of this extension is cached and shared by all the requests of a machine,
+  /// which may run in parallel. The pre-loaded data are kept from one call to another:
+  /// all their associations are initialized in the session that loads them,
+  /// so that no lazy loading is triggered later on a session that is closed or used by another request
+  /// (else the database connection may be lost)
+  /// </summary>
   public class CycleCounterExtension
     : Lemoine.Extensions.NotConfigurableExtension
     , ICycleCounterExtension
   {
     readonly ILog log = LogManager.GetLogger (typeof (CycleCounterExtension).FullName);
 
+    /// <summary>
+    /// Immutable pre-loaded data
+    /// </summary>
+    sealed class PreLoad
+    {
+      public PreLoad (UtcDateTimeRange range, IList<IHourlyOperationSummary> data)
+      {
+        this.Range = range;
+        this.Data = data;
+      }
+
+      public UtcDateTimeRange Range { get; }
+      public IList<IHourlyOperationSummary> Data { get; }
+    }
+
     IMonitoredMachine m_machine;
 
-    UtcDateTimeRange m_preLoadRange = null;
-    IEnumerable<IHourlyOperationSummary> m_preLoadData = null;
+    volatile PreLoad m_preLoad = null;
 
     public double Score => 200.0;
 
@@ -67,19 +91,21 @@ namespace Lemoine.Plugin.HourlyOperationSummary
         using (var transaction = session.BeginReadOnlyTransaction ("Plugin.HourlyOperationSummary.CycleCounter")) {
           var dao = new HourlyOperationSummaryDAO ();
 
+          // Read m_preLoad only once: it may be replaced by a parallel request
+          var preLoad = m_preLoad;
           if ((null != preLoadRange)
-            && ((null == m_preLoadRange) || !m_preLoadRange.ContainsRange (preLoadRange))) {
+            && ((preLoad is null) || !preLoad.Range.ContainsRange (preLoadRange))) {
             var localPreLoadRange = preLoadRange.ToLocalTime ();
-            m_preLoadData = await dao.FindByHourAsync (m_machine, localPreLoadRange);
-            m_preLoadRange = preLoadRange;
+            preLoad = new PreLoad (preLoadRange, InitializeAssociations (await dao.FindByHourAsync (m_machine, localPreLoadRange)));
+            m_preLoad = preLoad;
           }
 
           IEnumerable<IHourlyOperationSummary> s;
-          if ((null != m_preLoadRange) && m_preLoadRange.ContainsRange (preLoadRange)) {
-            s = m_preLoadData;
+          if ((null != preLoadRange) && (null != preLoad) && preLoad.Range.ContainsRange (preLoadRange)) {
+            s = preLoad.Data;
           }
           else {
-            s = await dao.FindByHourAsync (m_machine, localRange);
+            s = InitializeAssociations (await dao.FindByHourAsync (m_machine, localRange));
           }
 
           foreach (var localDateHour in GetLocalHourEnumerator (localRange)) {
@@ -109,7 +135,7 @@ namespace Lemoine.Plugin.HourlyOperationSummary
       var detectionDateTime = GetDetectionDateTime ();
       using (var session = ModelDAOHelper.DAOFactory.OpenSession ()) {
         var dao = new HourlyOperationSummaryDAO ();
-        var data = await dao.FindByDayShiftAsync (m_machine, day, shift);
+        var data = InitializeAssociations (await dao.FindByDayShiftAsync (m_machine, day, shift));
         if (!data.Any ()) {
           if (log.IsDebugEnabled) {
             log.Debug ($"GetNumberOfCyclesAsync: no data was recorded for day {day} shift {shift}, give up");
@@ -119,8 +145,28 @@ namespace Lemoine.Plugin.HourlyOperationSummary
         var result = data
           .GroupBy (x => (operation: x.Operation, task: x.Task))
           .Select (x => new CycleCounterValue (x.Key.operation, x.Key.task, GetTotalDuration (x, x.Key.operation, x.Key.task, day, shift), x.Sum (y => y.TotalCycles), x.Sum (y => y.AdjustedCycles), x.Sum (y => y.AdjustedQuantity), x.Any (y => IsInProgress (y, detectionDateTime))));
-        return result;
+        return result.ToList (); // To initialize all the data in this session and not later (IEnumerable is lazy)
       }
+    }
+
+    /// <summary>
+    /// Initialize the operation and the task of the summaries in the current session,
+    /// because the summaries may be kept in m_preLoad
+    /// and the operations and tasks are kept in the cached <see cref="CycleCounterValue"/>
+    /// </summary>
+    /// <param name="summaries">not null</param>
+    /// <returns>summaries</returns>
+    IList<IHourlyOperationSummary> InitializeAssociations (IList<IHourlyOperationSummary> summaries)
+    {
+      foreach (var summary in summaries) {
+        if (null != summary.Operation) {
+          ModelDAOHelper.DAOFactory.Initialize (summary.Operation);
+        }
+        if (null != summary.Task) {
+          ModelDAOHelper.DAOFactory.Initialize (summary.Task);
+        }
+      }
+      return summaries;
     }
 
     TimeSpan GetTotalDuration (IEnumerable<IHourlyOperationSummary> summaries, IOperation operation, ITask task, DateTime day, IShift shift)
