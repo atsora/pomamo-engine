@@ -1,4 +1,5 @@
 // Copyright (C) 2009-2023 Lemoine Automation Technologies
+// Copyright (C) 2026 Atsora Solutions
 //
 // SPDX-License-Identifier: Apache-2.0
 
@@ -27,7 +28,7 @@ namespace Lemoine.Business.Operation
 
     readonly IMachine m_machine;
     IOperation m_operation;
-    readonly ITask m_task;
+    ITask m_task;
 
     static readonly ILog log = LogManager.GetLogger (typeof (OperationCycleProperties).FullName);
 
@@ -73,6 +74,7 @@ namespace Lemoine.Business.Operation
         // Note: here monitoredMachine may remain null if not monitored
       }
       using (var session = ModelDAOHelper.DAOFactory.OpenSession ()) {
+        InitializeOperationAndTask ();
         TimeSpan? cycleDuration = GetCycleDuration (monitoredMachine);
         bool isLongCycle = IsLongCycle (cycleDuration);
         int nbPiecesByCycle = GetNbPiecesByCycle ();
@@ -96,10 +98,44 @@ namespace Lemoine.Business.Operation
         // Note: here monitoredMachine may remain null if not monitored
       }
       using (var session = ModelDAOHelper.DAOFactory.OpenSession ()) {
+        InitializeOperationAndTask ();
         TimeSpan? cycleDuration = GetCycleDuration (monitoredMachine);
         bool isLongCycle = IsLongCycle (cycleDuration);
         int nbPiecesByCycle = GetNbPiecesByCycle ();
         return new OperationCyclePropertiesResponse (cycleDuration, isLongCycle, nbPiecesByCycle);
+      }
+    }
+
+    /// <summary>
+    /// Reload the operation and the task in the current session if they are not initialized
+    ///
+    /// The operation and the task may come from cached data (for example a cycle counter value).
+    /// Initializing a proxy would use the session that loaded it,
+    /// which may be closed or currently used by another request (the database connection may be lost then)
+    /// </summary>
+    void InitializeOperationAndTask ()
+    {
+      var operationInitialized = ModelDAOHelper.DAOFactory.IsInitialized (m_operation);
+      var taskInitialized = (m_task is null) || ModelDAOHelper.DAOFactory.IsInitialized (m_task);
+      if (operationInitialized && taskInitialized) {
+        return;
+      }
+
+      try {
+        using (var session = ModelDAOHelper.DAOFactory.OpenSession ()) {
+          using (var transaction = session.BeginReadOnlyTransaction ("Business.OperationCycleProperties.OperationTask")) {
+            if (!operationInitialized) {
+              m_operation = ModelDAOHelper.DAOFactory.OperationDAO.FindById (((IDataWithId)m_operation).Id);
+            }
+            if (!taskInitialized) {
+              m_task = ModelDAOHelper.DAOFactory.TaskDAO.FindById (((IDataWithId)m_task).Id);
+            }
+          }
+        }
+      }
+      catch (Exception ex) {
+        log.Error ($"InitializeOperationAndTask: exception", ex);
+        throw;
       }
     }
 
