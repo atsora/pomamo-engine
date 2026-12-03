@@ -21,6 +21,11 @@ namespace Lemoine.Plugin.GroupReason
     static readonly ILog log = LogManager.GetLogger (typeof (GroupExtension).FullName);
 
     Configuration m_configuration;
+    // Note: the reasons are loaded in Initialize and kept by this extension, which is cached
+    // and shared by parallel requests in the web service. Their ReasonGroup is not initialized:
+    // reading reason.ReasonGroup later would lazily load it in the closed session of Initialize
+    // (LazyInitializationException), or in a session used by another request (database connection leak).
+    // The risk is very low: ReasonGroup is not read from these reasons today, and it is in the second level cache of the web service
     IList<IReason> m_reasons = null;
     IList<IGroup> m_groups = null;
 

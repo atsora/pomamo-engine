@@ -1,5 +1,5 @@
 // Copyright (C) 2009-2023 Lemoine Automation Technologies
-// Copyright (C) 2025 Atsora Solutions
+// Copyright (C) 2026 Atsora Solutions
 //
 // SPDX-License-Identifier: Apache-2.0
 
@@ -28,7 +28,7 @@ namespace Lemoine.Business.Operation
 
     readonly IMachine m_machine;
     IOperation m_operation;
-    readonly IManufacturingOrder m_manufacturingOrder;
+    IManufacturingOrder m_manufacturingOrder;
 
     static readonly ILog log = LogManager.GetLogger (typeof (OperationCycleProperties).FullName);
 
@@ -74,6 +74,7 @@ namespace Lemoine.Business.Operation
         // Note: here monitoredMachine may remain null if not monitored
       }
       using (var session = ModelDAOHelper.DAOFactory.OpenSession ()) {
+        InitializeOperationAndManufacturingOrder ();
         TimeSpan? cycleDuration = GetCycleDuration (monitoredMachine);
         bool isLongCycle = IsLongCycle (cycleDuration);
         int nbPiecesByCycle = GetNbPiecesByCycle ();
@@ -97,10 +98,44 @@ namespace Lemoine.Business.Operation
         // Note: here monitoredMachine may remain null if not monitored
       }
       using (var session = ModelDAOHelper.DAOFactory.OpenSession ()) {
+        InitializeOperationAndManufacturingOrder ();
         TimeSpan? cycleDuration = GetCycleDuration (monitoredMachine);
         bool isLongCycle = IsLongCycle (cycleDuration);
         int nbPiecesByCycle = GetNbPiecesByCycle ();
         return new OperationCyclePropertiesResponse (cycleDuration, isLongCycle, nbPiecesByCycle);
+      }
+    }
+
+    /// <summary>
+    /// Reload the operation and the manufacturing order in the current session if they are not initialized
+    ///
+    /// The operation and the manufacturing order may come from cached data (for example a cycle counter value).
+    /// Initializing a proxy would use the session that loaded it,
+    /// which may be closed or currently used by another request (the database connection may be lost then)
+    /// </summary>
+    void InitializeOperationAndManufacturingOrder ()
+    {
+      var operationInitialized = ModelDAOHelper.DAOFactory.IsInitialized (m_operation);
+      var manufacturingOrderInitialized = (m_manufacturingOrder is null) || ModelDAOHelper.DAOFactory.IsInitialized (m_manufacturingOrder);
+      if (operationInitialized && manufacturingOrderInitialized) {
+        return;
+      }
+
+      try {
+        using (var session = ModelDAOHelper.DAOFactory.OpenSession ()) {
+          using (var transaction = session.BeginReadOnlyTransaction ("Business.OperationCycleProperties.OperationManufacturingOrder")) {
+            if (!operationInitialized) {
+              m_operation = ModelDAOHelper.DAOFactory.OperationDAO.FindById (((IDataWithId)m_operation).Id);
+            }
+            if (!manufacturingOrderInitialized) {
+              m_manufacturingOrder = ModelDAOHelper.DAOFactory.ManufacturingOrderDAO.FindById (((IDataWithId)m_manufacturingOrder).Id);
+            }
+          }
+        }
+      }
+      catch (Exception ex) {
+        log.Error ($"InitializeOperationAndManufacturingOrder: exception", ex);
+        throw;
       }
     }
 

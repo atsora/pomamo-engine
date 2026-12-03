@@ -1,4 +1,5 @@
 // Copyright (C) 2009-2023 Lemoine Automation Technologies
+// Copyright (C) 2026 Atsora Solutions
 //
 // SPDX-License-Identifier: Apache-2.0
 
@@ -15,31 +16,39 @@ using Lemoine.ModelDAO;
 
 namespace Lemoine.Plugin.DefaultCycleCounter
 {
+  /// <summary>
+  /// Cycle counter extension from the operation cycles
+  ///
+  /// Note: an instance of this extension is cached and shared by all the requests of a machine,
+  /// which may run in parallel. The pre-loaded data are kept from one call to another:
+  /// all their associations are initialized in the session that loads them,
+  /// so that no lazy loading is triggered later on a session that is closed or used by another request
+  /// (else the database connection may be lost)
+  /// </summary>
   public class CycleCounterExtension
     : Lemoine.Extensions.NotConfigurableExtension
     , ICycleCounterExtension
   {
     readonly ILog log = LogManager.GetLogger (typeof (CycleCounterExtension).FullName);
 
-    IMonitoredMachine m_machine;
-
     /// <summary>
-    /// Operation cycles pre-loaded in a previous session (the extension is cached)
+    /// Immutable pre-loaded data
     /// </summary>
     sealed class PreLoad
     {
       public PreLoad (UtcDateTimeRange range, IList<IOperationCycle> data)
       {
-        Range = range;
-        Data = data;
+        this.Range = range;
+        this.Data = data;
       }
 
       public UtcDateTimeRange Range { get; }
       public IList<IOperationCycle> Data { get; }
     }
 
-    PreLoad m_preLoad = null;
-    (bool valid, DateTime? dateTime) m_detectionCache = (false, null);
+    IMonitoredMachine m_machine;
+
+    volatile PreLoad m_preLoad = null;
 
     public double Score => 10.0;
 
@@ -59,8 +68,6 @@ namespace Lemoine.Plugin.DefaultCycleCounter
 
     public async Task<IEnumerable<CycleCounterValue>> GetNumberOfCyclesAsync (UtcDateTimeRange range, UtcDateTimeRange preLoadRange = null)
     {
-      m_detectionCache = (false, null);
-
       if (range.IsEmpty ()) {
         if (log.IsDebugEnabled) {
           log.Debug ($"GetNumberOfPiecesAsync: empty range");
@@ -88,16 +95,17 @@ namespace Lemoine.Plugin.DefaultCycleCounter
         preLoadRange = null;
       }
 
-      // DetectionDateTime: lazy
+      // Detection date/time: lazy, specific to this call
+      var detectionDateTime = new Lazy<DateTime?> (GetDetectionDateTime);
+
       using (var session = ModelDAOHelper.DAOFactory.OpenSession ()) {
         using (var transaction = session.BeginReadOnlyTransaction ("Plugin.DefaultCycleCounter.CycleCounter")) {
 
-          // The extension is cached and may be shared by several requests:
-          // read m_preLoad once, and replace it in one assignment
+          // Read m_preLoad only once: it may be replaced by a parallel request
           var preLoad = m_preLoad;
           if ((null != preLoadRange)
-          && ((null == preLoad) || !preLoad.Range.ContainsRange (preLoadRange))) {
-            preLoad = new PreLoad (preLoadRange, await PreLoadOperationCyclesAsync (preLoadRange));
+            && ((preLoad is null) || !preLoad.Range.ContainsRange (preLoadRange))) {
+            preLoad = new PreLoad (preLoadRange, await FindOperationCyclesAsync (preLoadRange));
             m_preLoad = preLoad;
           }
 
@@ -115,37 +123,33 @@ namespace Lemoine.Plugin.DefaultCycleCounter
           var withOperationSlot = operationCycles
             .Where (c => (null != c.OperationSlot))
             .GroupBy (c => (operation: c.OperationSlot.Operation, manufacturingOrder: c.OperationSlot.ManufacturingOrder))
-            .Select (x => new CycleCounterValue (x.Key.operation, x.Key.manufacturingOrder, GetDuration (x, range), x.Count (), x.Count (c => c.Quantity.HasValue), x.Where (c => c.Quantity.HasValue).Sum (c => c.Quantity.Value), GetInProgress (x, range)));
+            .Select (x => new CycleCounterValue (x.Key.operation, x.Key.manufacturingOrder, GetDuration (x, range), x.Count (), x.Count (c => c.Quantity.HasValue), x.Where (c => c.Quantity.HasValue).Sum (c => c.Quantity.Value), GetInProgress (x, range, detectionDateTime)));
           var withoutOperationSlot = operationCycles
             .Where (c => (null == c.OperationSlot))
-            .Select (x => new CycleCounterValue (null, null, GetDuration (x), 1, x.Quantity.HasValue ? 1 : 0, x.Quantity.HasValue ? x.Quantity.Value : 0, GetInProgress (new List<IOperationCycle> { x }, range)));
+            .Select (x => new CycleCounterValue (null, null, GetDuration (x), 1, x.Quantity.HasValue ? 1 : 0, x.Quantity.HasValue ? x.Quantity.Value : 0, GetInProgress (new List<IOperationCycle> { x }, range, detectionDateTime)));
           var result = withOperationSlot.Concat (withoutOperationSlot);
           return result.ToList (); // To initialize all the data in this session and not later (IEnumerable is lazy)
         }
       }
     }
 
-    async Task<IEnumerable<IOperationCycle>> FindOperationCyclesAsync (UtcDateTimeRange range)
-    {
-      var operationCycles = await ModelDAOHelper.DAOFactory.OperationCycleDAO
-        .FindOverlapsRangeAsync (m_machine, range);
-      return operationCycles;
-    }
-
     /// <summary>
-    /// Find the operation cycles to keep in m_preLoad
-    ///
-    /// They are used in a later session, once this one is closed: initialize now
-    /// the operation slots and their operation and manufacturing order, which the
-    /// grouping by operation and manufacturing order reads, else a
-    /// LazyInitializationException is raised
+    /// Find the operation cycles in the specified range
+    /// and initialize their associations that are used later,
+    /// because the operation cycles may be kept in m_preLoad
+    /// and the operations and manufacturing orders are kept in the cached <see cref="CycleCounterValue"/>
     /// </summary>
     /// <param name="range"></param>
     /// <returns></returns>
-    async Task<IList<IOperationCycle>> PreLoadOperationCyclesAsync (UtcDateTimeRange range)
+    async Task<IList<IOperationCycle>> FindOperationCyclesAsync (UtcDateTimeRange range)
     {
-      var operationCycles = (await FindOperationCyclesAsync (range)).ToList ();
-      foreach (var operationSlot in operationCycles.Select (c => c.OperationSlot).Where (s => null != s).Distinct ()) {
+      var operationCycles = await ModelDAOHelper.DAOFactory.OperationCycleDAO
+        .FindOverlapsRangeAsync (m_machine, range);
+      foreach (var operationCycle in operationCycles) {
+        var operationSlot = operationCycle.OperationSlot;
+        if (operationSlot is null) {
+          continue;
+        }
         ModelDAOHelper.DAOFactory.Initialize (operationSlot);
         if (null != operationSlot.Operation) {
           ModelDAOHelper.DAOFactory.Initialize (operationSlot.Operation);
@@ -154,7 +158,7 @@ namespace Lemoine.Plugin.DefaultCycleCounter
           ModelDAOHelper.DAOFactory.Initialize (operationSlot.ManufacturingOrder);
         }
       }
-      return operationCycles;
+      return operationCycles.ToList ();
     }
 
     TimeSpan GetDuration (IEnumerable<IOperationCycle> operationCycles, UtcDateTimeRange range)
@@ -177,9 +181,9 @@ namespace Lemoine.Plugin.DefaultCycleCounter
       return TimeSpan.FromSeconds (0);
     }
 
-    bool GetInProgress (IEnumerable<IOperationCycle> operationCycles, UtcDateTimeRange range)
+    bool GetInProgress (IEnumerable<IOperationCycle> operationCycles, UtcDateTimeRange range, Lazy<DateTime?> lazyDetectionDateTime)
     {
-      var detectionDateTime = GetDetectionDateTime ();
+      var detectionDateTime = lazyDetectionDateTime.Value;
 
       if (!detectionDateTime.HasValue) {
         log.Error ("GetInProgress: detection date/time is not known");
@@ -233,10 +237,6 @@ namespace Lemoine.Plugin.DefaultCycleCounter
 
     DateTime? GetDetectionDateTime ()
     {
-      if (m_detectionCache.valid) {
-        return m_detectionCache.dateTime; // Cache
-      }
-
       var cycleDetectionStatusRequest = new CycleDetectionStatus (m_machine);
       var cycleDetectionStatus = Lemoine.Business.ServiceProvider
         .Get (cycleDetectionStatusRequest);
@@ -251,10 +251,9 @@ namespace Lemoine.Plugin.DefaultCycleCounter
         return null;
       }
 
-      m_detectionCache = (true, operationDetectionStatus.Value < cycleDetectionStatus.Value
+      return operationDetectionStatus.Value < cycleDetectionStatus.Value
         ? operationDetectionStatus.Value
-        : cycleDetectionStatus.Value);
-      return m_detectionCache.dateTime;
+        : cycleDetectionStatus.Value;
     }
   }
 }

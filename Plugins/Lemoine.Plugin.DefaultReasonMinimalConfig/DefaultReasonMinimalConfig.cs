@@ -1,5 +1,5 @@
 // Copyright (C) 2009-2023 Lemoine Automation Technologies
-// Copyright (C) 2025 Atsora Solutions
+// Copyright (C) 2025-2026 Atsora Solutions
 //
 // SPDX-License-Identifier: Apache-2.0
 
@@ -55,6 +55,11 @@ namespace Lemoine.Plugin.DefaultReasonMinimalConfig
     IMachineMode m_inactiveMachineMode;
 
     Configuration m_configuration;
+    // Note: the reasons below are loaded in Initialize and kept by this extension,
+    // which may be cached and shared by parallel requests (for example in the web service).
+    // Their ReasonGroup is initialized in Initialize, because it is read later (GetUsedReasons, reason legend of the web service):
+    // else it would be lazily loaded in the session of Initialize,
+    // which may be closed (LazyInitializationException) or used by another request (database connection leak)
     IReason m_activeReason;
     IReason m_inactiveShortReason;
     TimeSpan? m_maximumShortDuration;
@@ -179,6 +184,13 @@ namespace Lemoine.Plugin.DefaultReasonMinimalConfig
           log.Error ($"Initialize: no unknown reason with id={m_configuration.UnknownReasonId} => return false");
           return false;
         }
+        // The reasons are kept by this extension: initialize now their reason group, which is read later
+        m_activeReason = InitializeReasonGroup (m_activeReason);
+        if (null != m_inactiveShortReason) {
+          m_inactiveShortReason = InitializeReasonGroup (m_inactiveShortReason);
+        }
+        m_inactiveLongReason = InitializeReasonGroup (m_inactiveLongReason);
+        m_unknownReason = InitializeReasonGroup (m_unknownReason);
         m_activeMachineMode = ModelDAOHelper.DAOFactory.MachineModeDAO
           .FindById ((int)MachineModeId.Active);
         if (m_activeMachineMode is null) {
@@ -1050,6 +1062,36 @@ namespace Lemoine.Plugin.DefaultReasonMinimalConfig
     }
 
     /// <summary>
+    /// Initialize the reason group of a reason in the current session
+    ///
+    /// If the reason was loaded in another session that is now closed
+    /// (for example by <see cref="Lemoine.Extensions.AutoReason.ConfigRequests.AddReason"/>),
+    /// reload the reason in the current session
+    /// </summary>
+    /// <param name="reason">not null</param>
+    /// <returns>reason with an initialized reason group</returns>
+    IReason InitializeReasonGroup (IReason reason)
+    {
+      if (ModelDAOHelper.DAOFactory.IsInitialized (reason.ReasonGroup)) {
+        return reason;
+      }
+      try {
+        ModelDAOHelper.DAOFactory.Initialize (reason.ReasonGroup);
+        return reason;
+      }
+      catch (Exception ex) {
+        log.Warn ($"InitializeReasonGroup: the reason group of reason id={reason.Id} could not be initialized, reload the reason", ex);
+        var reloadedReason = ModelDAOHelper.DAOFactory.ReasonDAO.FindById (reason.Id);
+        if (reloadedReason is null) {
+          log.Error ($"InitializeReasonGroup: reason id={reason.Id} does not exist any more");
+          throw;
+        }
+        ModelDAOHelper.DAOFactory.Initialize (reloadedReason.ReasonGroup);
+        return reloadedReason;
+      }
+    }
+
+    /// <summary>
     /// <see cref="IReasonLegendExtension"/>
     /// </summary>
     /// <returns></returns>
@@ -1080,7 +1122,7 @@ namespace Lemoine.Plugin.DefaultReasonMinimalConfig
         if (null != m_inactiveShortReason) {
           reasons.Add (m_inactiveShortReason);
         }
-        // Note: normally not required because of the early fetch of the reason and reason group in FindWithReasonGroup
+        // Note: normally not required, the reason groups are already initialized in Initialize
         foreach (var reason in reasons) {
           if (reason is null) {
             log.Error ($"GetUsedReasons: a reason is null");

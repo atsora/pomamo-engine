@@ -1,4 +1,5 @@
 // Copyright (C) 2009-2023 Lemoine Automation Technologies
+// Copyright (C) 2026 Atsora Solutions
 //
 // SPDX-License-Identifier: Apache-2.0
 
@@ -165,9 +166,21 @@ namespace Lemoine.GDBUtils
       }
       else if (ex is Npgsql.NpgsqlException) {
         Npgsql.NpgsqlException npgsqlException = ex as Npgsql.NpgsqlException;
-        if (npgsqlException.Message.ToLowerInvariant ().Contains ("The connection pool has been exhausted".ToLowerInvariant ())) {
-          if ((logger != null) && logger.IsWarnEnabled) {
-            logger.Warn ("IsTemporaryWithDelay: connection pool exhausted in NpgsqlException", npgsqlException);
+        if (IsConnectionPoolExhausted (npgsqlException)) {
+          // Not a database connection error: the database is reachable,
+          // but all the connections of the pool are in use
+          var message = $"""
+            IsTemporaryWithDelay: the connection pool of this process is exhausted, all its connections are in use.
+            This is probably a database connection leak (connections that are never returned to the pool) or too many parallel requests,
+            not a problem of the database itself.
+            Check the connections of this process in pg_stat_activity (state, query) and the max pool size (config key Database.Npgsql.MaxPoolSize).
+            Detail: {npgsqlException.Message}
+            """;
+          if (null != logger) {
+            logger.Error (message, npgsqlException);
+          }
+          else {
+            log.Error (message, npgsqlException);
           }
           return true;
         }
@@ -518,8 +531,20 @@ namespace Lemoine.GDBUtils
     {
       var message = ex?.Message ?? "";
       if (ex.StackTrace is null) {
-        // According to the documentation of .Net 5, it is not supposed to be null
-        log.Fatal ("IsDatabaseConnectionError: stack trace is null", ex);
+        // An exception that was created but not thrown has no stack trace.
+        // This is the case of some inner exceptions, for example the TimeoutException
+        // inside the NpgsqlException "The connection pool has been exhausted"
+        if (log.IsDebugEnabled) {
+          log.Debug ($"IsDatabaseConnectionError: stack trace is null, exception that was not thrown, type={ex.GetType ()}", ex);
+        }
+      }
+      if (IsConnectionPoolExhausted (ex)) {
+        // The database is reachable, but all the connections of the pool are in use:
+        // not a database connection error. It is logged by IsTemporaryWithDelay
+        if ((logger != null) && logger.IsDebugEnabled) {
+          logger.Debug ("IsDatabaseConnectionError: connection pool exhausted, not a database connection error", ex);
+        }
+        return false;
       }
       if (ex is Npgsql.PostgresException) {
         Npgsql.PostgresException postgresException = ex as Npgsql.PostgresException;
@@ -702,12 +727,24 @@ at NHibernate.Impl.SessionImpl.List(CriteriaImpl criteria, IList results)
       return false;
     }
 
+    /// <summary>
+    /// Is the exception a NpgsqlException that is raised because the connection pool is exhausted
+    /// (all the connections of the pool are in use and no connection was released before the timeout)?
+    /// </summary>
+    /// <param name="ex">nullable</param>
+    /// <returns></returns>
+    static bool IsConnectionPoolExhausted (Exception ex)
+    {
+      return (ex is Npgsql.NpgsqlException)
+        && (ex.Message?.IndexOf ("The connection pool has been exhausted", StringComparison.InvariantCultureIgnoreCase) >= 0);
+    }
+
     bool IsNullReferenceExceptionBugInClearPoolAndCreateException (Exception ex)
     {
       // https://stackoverflow.com/questions/27951362/nullreference-when-disposing-session-with-transaction
       // To remove after the upgrade to Npgsql >= 4.x
       if (ex is NullReferenceException) {
-        if (ex.StackTrace.Contains ("NpgsqlCommand.ClearPoolAndCreateException")) {
+        if (ex.StackTrace?.Contains ("NpgsqlCommand.ClearPoolAndCreateException") ?? false) {
           return true;
         }
       }
