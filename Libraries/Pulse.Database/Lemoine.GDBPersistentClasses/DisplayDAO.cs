@@ -170,7 +170,7 @@ namespace Lemoine.GDBPersistentClasses
       }
       {
         IDisplay display = new Display ("NonConformanceReason");
-        display.Pattern = "<%Code%>: <%Name%>";
+        display.Pattern = "<%Name%>"; // Not "<%Code%>: <%Name%>", which displays ": <name>" for a reason with no code
         InsertDefaultValue (display);
       }
       {
