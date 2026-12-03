@@ -30,6 +30,16 @@ namespace Lemoine.WebDataAccess
     }
 
     #endregion
+    public System.Threading.Tasks.Task<System.Collections.Generic.ISet<int>> FindInUseIdsAsync ()
+    {
+      throw new NotImplementedException ();
+    }
+
+    public System.Threading.Tasks.Task<bool> IsInUseAsync (IMachineStateTemplate machineStateTemplate)
+    {
+      throw new NotImplementedException ();
+    }
+
     #region IGenericUpdateDAO implementation
     public IMachineStateTemplate FindByIdAndLock(int id)
     {

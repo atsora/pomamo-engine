@@ -234,6 +234,69 @@ SELECT SETVAL('{0}_{1}_seq', CASE WHEN (SELECT maxid FROM maxid) < {2} THEN {2} 
     }
     
     /// <summary>
+    /// The ids of the machine state templates that are referenced anywhere else than in
+    /// their own definition, see <see cref="IMachineStateTemplateDAO.FindInUseIdsAsync"/>
+    ///
+    /// A template that references itself (next, site attendance change or flow) is not in
+    /// use because of it: the reference goes away with the template
+    /// </summary>
+    const string IN_USE_IDS_SQL = """
+SELECT machinestatetemplateitemsubid AS id FROM machinestatetemplateitem
+  WHERE machinestatetemplateitemsubid IS NOT NULL AND machinestatetemplateitemsubid <> machinestatetemplateid
+UNION SELECT machinestatetemplatenextid FROM machinestatetemplate
+  WHERE machinestatetemplatenextid IS NOT NULL AND machinestatetemplatenextid <> machinestatetemplateid
+UNION SELECT machinestatetemplateidsiteattendancechange FROM machinestatetemplate
+  WHERE machinestatetemplateidsiteattendancechange IS NOT NULL AND machinestatetemplateidsiteattendancechange <> machinestatetemplateid
+UNION SELECT tomachinestatetemplateid FROM machinestatetemplateflow
+  WHERE tomachinestatetemplateid <> frommachinestatetemplateid
+UNION SELECT machinestatetemplateid FROM observationstateslot WHERE machinestatetemplateid IS NOT NULL
+UNION SELECT machinestatetemplateid FROM machinestatetemplateassociation WHERE machinestatetemplateid IS NOT NULL
+UNION SELECT nextmachinestatetemplateid FROM machinestatetemplateassociation WHERE nextmachinestatetemplateid IS NOT NULL
+UNION SELECT machinestatetemplateid FROM machineobservationstateassociation WHERE machinestatetemplateid IS NOT NULL
+UNION SELECT machinestatetemplateid FROM machinestatus WHERE machinestatetemplateid IS NOT NULL
+UNION SELECT machinedefaultmachinestatetemplateid FROM machine WHERE machinedefaultmachinestatetemplateid IS NOT NULL
+UNION SELECT currentmachinestatetemplateid FROM automachinestatetemplate WHERE currentmachinestatetemplateid IS NOT NULL
+UNION SELECT newmachinestatetemplateid FROM automachinestatetemplate WHERE newmachinestatetemplateid IS NOT NULL
+UNION SELECT machinestatetemplateid FROM usermachineassociationmachine WHERE machinestatetemplateid IS NOT NULL
+UNION SELECT machinestatetemplateid FROM usermachineslotmachine WHERE machinestatetemplateid IS NOT NULL
+""";
+
+    /// <summary>
+    /// <see cref="IMachineStateTemplateDAO.FindInUseIdsAsync" />
+    /// </summary>
+    /// <returns>not null</returns>
+    public async Task<ISet<int>> FindInUseIdsAsync ()
+    {
+      var ids = await NHibernateHelper.GetCurrentSession ()
+        .CreateSQLQuery (IN_USE_IDS_SQL)
+        .AddScalar ("id", NHibernateUtil.Int32)
+        .ListAsync<int> ();
+      return new HashSet<int> (ids);
+    }
+
+    /// <summary>
+    /// <see cref="IMachineStateTemplateDAO.IsInUseAsync" />
+    /// </summary>
+    /// <param name="machineStateTemplate">not null</param>
+    /// <returns></returns>
+    public async Task<bool> IsInUseAsync (IMachineStateTemplate machineStateTemplate)
+    {
+      if (machineStateTemplate is null) {
+        log.Fatal ("IsInUseAsync: machineStateTemplate is null");
+        throw new ArgumentNullException (nameof (machineStateTemplate));
+      }
+
+      // PostgreSQL pushes the condition down into each part of the UNION
+      return await NHibernateHelper.GetCurrentSession ()
+        .CreateSQLQuery ($"""
+SELECT EXISTS (SELECT 1 FROM ({IN_USE_IDS_SQL}) inuse WHERE inuse.id = :id) AS inuse
+""")
+        .AddScalar ("inuse", NHibernateUtil.Boolean)
+        .SetInt32 ("id", machineStateTemplate.Id)
+        .UniqueResultAsync<bool> ();
+    }
+
+    /// <summary>
     /// MakePersistent with a cascade option
     /// </summary>
     /// <param name="entity"></param>
