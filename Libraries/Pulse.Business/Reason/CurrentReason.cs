@@ -128,7 +128,11 @@ namespace Lemoine.Business.Reason
         DateTime? periodStart = null;
 
         // Transaction 1
-        using (IDAOTransaction transaction = session.BeginReadOnlyDeferrableTransaction ("Web.CurrentReason", transactionLevel: TransactionLevel.Serializable)) {
+        // Note: a repeatable read transaction is enough to get a consistent snapshot.
+        // Do not use a serializable deferrable transaction: it waits for the end of all the concurrent
+        // serializable read-write transactions (e.g. a long one in the analysis service),
+        // which exhausts the connection pool
+        using (IDAOTransaction transaction = session.BeginReadOnlyTransaction ("Web.CurrentReason", transactionLevel: TransactionLevel.RepeatableRead)) {
 
           // Current reason slot ok ?
           var machineStatus = GetFromMachineStatus (m_machine, m_period, m_notRunningOnlyDuration, ref reason, ref jsonData, ref machineMode, ref dateTime, ref reasonScore, ref reasonSource, ref autoReasonNumber, ref periodStart);
@@ -161,8 +165,8 @@ namespace Lemoine.Business.Reason
 
         // Transaction 2
         if ((null != machineMode) && (reason is null)) {
-          using (IDAOTransaction transaction = session.BeginReadOnlyDeferrableTransaction ("Web.CurrentReason.GuessReasonFromMachineMode", transactionLevel: TransactionLevel.Serializable)) {
-            // Note: use a serializable transaction to avoid that a reason slot is updated during the process
+          using (IDAOTransaction transaction = session.BeginReadOnlyTransaction ("Web.CurrentReason.GuessReasonFromMachineMode", transactionLevel: TransactionLevel.RepeatableRead)) {
+            // Note: use a repeatable read transaction (single snapshot) to avoid that a reason slot is updated during the process
             if (log.IsDebugEnabled) {
               log.Debug ($"Get: try to guess reason from machineMode {machineMode.Id}");
             }
