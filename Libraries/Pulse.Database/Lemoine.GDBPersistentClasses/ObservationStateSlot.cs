@@ -488,23 +488,43 @@ namespace Lemoine.GDBPersistentClasses
             .ContainsElement (utcBeginDateTime)) { // There is still something to process
           Debug.Assert (utcBeginDateTime.HasValue);
           Debug.Assert (Bound.Compare<DateTime> (utcBeginDateTime, applicableRange.Upper) < 0);
-          using (IDAOTransaction transaction = session.BeginTransaction ("ObservationStateSlot.ProcessTemplateItems"))
-          { // Process the item one after each other
-            // until 'maxEndDateTime' only
-            foreach (IMachineStateTemplateItem item in machineStateTemplate.Items) {
-              ProcessTemplateItem (machine, machineStateTemplate, ancestorTemplateIds, NO_REPLACEMENT,
-                                   user, currentShift, item,
-                                   utcBeginDateTime.Value, applicableRange.Upper.Value,
-                                   mainModification, partOfDetectionAnalysis, checkedThread, log);
-              checkedThread?.SetActive ();
-              if (maxAnalysisDateTime.HasValue && (maxAnalysisDateTime.Value <= DateTime.UtcNow)) {
-                log.Warn ($"ProcessTemplate: maxAnalysisDateTime {maxAnalysisDateTime} is reached, return false, the analysis is completed for some items");
-                transaction.Commit ();
-                return false;
+          // The items override each other (typically a first item for the whole period, then other items
+          // or sub-templates for some days), so all the items must be applied on a period
+          // before the period is considered as processed: once a first item is applied, the slots get a machine
+          // observation state and the caller can't know any more the other items are still to be applied.
+          // When there is a maximum analysis date/time, process the period in chunks,
+          // each one with all the items, and stop only between two chunks
+          DateTime chunkBegin = utcBeginDateTime.Value;
+          DateTime end = applicableRange.Upper.Value;
+          TimeSpan? chunkSpan = maxAnalysisDateTime.HasValue
+            ? Lemoine.Info.ConfigSet.LoadAndGet<TimeSpan> (MACHINE_STATE_TEMPLATE_PROCESS_MAX_RANGE_KEY,
+                                                           MACHINE_STATE_TEMPLATE_PROCESS_MAX_RANGE_DEFAULT)
+            : (TimeSpan?)null;
+          if (chunkSpan.HasValue && (chunkSpan.Value <= TimeSpan.Zero)) {
+            log.Error ($"ProcessTemplate: invalid chunk span {chunkSpan} => process the period in one chunk");
+            chunkSpan = null;
+          }
+          while (chunkBegin < end) {
+            DateTime chunkEnd = (chunkSpan.HasValue && (chunkSpan.Value < end.Subtract (chunkBegin)))
+              ? chunkBegin.Add (chunkSpan.Value)
+              : end;
+            using (IDAOTransaction transaction = session.BeginTransaction ("ObservationStateSlot.ProcessTemplateItems"))
+            { // Process the items one after each other in the chunk
+              foreach (IMachineStateTemplateItem item in machineStateTemplate.Items) {
+                ProcessTemplateItem (machine, machineStateTemplate, ancestorTemplateIds, NO_REPLACEMENT,
+                                     user, currentShift, item,
+                                     chunkBegin, chunkEnd,
+                                     mainModification, partOfDetectionAnalysis, checkedThread, log);
+                checkedThread?.SetActive ();
               }
+              transaction.Commit ();
+            } // transaction
+            chunkBegin = chunkEnd;
+            if ((chunkBegin < end) && maxAnalysisDateTime.HasValue && (maxAnalysisDateTime.Value <= DateTime.UtcNow)) {
+              log.Warn ($"ProcessTemplate: maxAnalysisDateTime {maxAnalysisDateTime} is reached, return false, the analysis is completed until {chunkBegin}");
+              return false;
             }
-            transaction.Commit ();
-          } // transaction
+          }
         }
       }
 

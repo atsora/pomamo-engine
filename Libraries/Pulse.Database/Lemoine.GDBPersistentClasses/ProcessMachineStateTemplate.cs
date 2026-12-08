@@ -150,8 +150,8 @@ namespace Lemoine.GDBPersistentClasses
                                                          this);
       association.DateTime = this.DateTime;
       association.Caller = this;
-      association.Analyze ();
-      
+      var completed = association.Analyze ();
+
       Debug.Assert (!range.IsEmpty ());
       var noProcessedSlots = ModelDAOHelper.DAOFactory.ObservationStateSlotDAO
         .FindWithNoMachineObservationState (this.Machine,
@@ -159,7 +159,15 @@ namespace Lemoine.GDBPersistentClasses
                                                                   this.Range.Upper));
       if (noProcessedSlots.Any ()) {
         var lowerDateTime = noProcessedSlots.First ().BeginDateTime;
-        if (Bound.Compare<DateTime> (lowerDateTime, range.Lower) <= 0) {
+        if (!completed && range.Lower.HasValue && (Bound.Compare<DateTime> (lowerDateTime, range.Lower) <= 0)) {
+          // The max analysis date/time was reached while a long period item was processed backward:
+          // the end of the period is processed, but not its beginning yet => continue later
+          // (the step span is reduced in MarkAsCompleted since the step timeout is reached)
+          log.Warn ($"MakeAnalysis: process of range {range} is not completed, the beginning still needs to be processed");
+          MarkAsCompleted ("Cache/ClearDomainByMachine/ProcessMachineStateTemplate/" + this.Machine.Id + "?Broadcast=true",
+                           (DateTime?)range.Lower.Value);
+        }
+        else if (Bound.Compare<DateTime> (lowerDateTime, range.Lower) <= 0) {
           log.Error ($"MakeAnalysis: process of range {range} has not done anything");
           Debug.Assert (false);
           MarkAsError ();
