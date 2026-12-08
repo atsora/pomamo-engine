@@ -1625,6 +1625,257 @@ namespace Lemoine.GDBPersistentClasses.UnitTests
       }
     }
 
+    /// <summary>
+    /// Run a test of a machine state template with a dynamic end and a more recent association:
+    /// <item>a machine state template mst (next machine state template: unattended) is applied on [T(4), oo)
+    /// with the dynamic end Test</item>
+    /// <item>first step: the dynamic end is not known yet (hint from T(4)),
+    /// so mst is applied aggressively and a dynamic end tracker is created</item>
+    /// <item>a more recent association is created</item>
+    /// <item>second step: the dynamic end is resolved with the specified response</item>
+    /// </summary>
+    /// <param name="laterAssociation">create the more recent association, from the machine and mst</param>
+    /// <param name="secondStepResponse">response of the dynamic end in the second step</param>
+    /// <param name="check">checks to run at the end: session, machine, mst, unattended</param>
+    void RunLaterAssociationTest (Func<IMonitoredMachine, IMachineStateTemplate, IMachineStateTemplateAssociation> laterAssociation,
+                                  Func<TestDynamicTime, IDynamicTimeResponse> secondStepResponse,
+                                  Action<ISession, IMonitoredMachine, IMachineStateTemplate, IMachineStateTemplate> check)
+    {
+      Lemoine.Extensions.ExtensionManager.Add (typeof (TestDynamicTime));
+
+      try {
+        IDAOFactory daoFactory = ModelDAOHelper.DAOFactory;
+        using (IDAOSession daoSession = daoFactory.OpenSession ())
+        using (IDAOTransaction transaction = daoSession.BeginTransaction ()) {
+          ISession session = NHibernateHelper.GetCurrentSession ();
+          IUser user1 = daoFactory.UserDAO.FindById (1);
+          IMonitoredMachine machine1 = daoFactory.MonitoredMachineDAO.FindById (3);
+          IMachineStateTemplate unattended = daoFactory.MachineStateTemplateDAO
+            .FindById ((int)StateTemplate.Unattended);
+          IMachineObservationState attendedMOS = daoFactory.MachineObservationStateDAO
+            .FindById ((int)MachineObservationStateId.Attended);
+
+          IMachineStateTemplate mst = ModelDAOHelper.ModelFactory.CreateMachineStateTemplate ("TestDynamicEnd");
+          mst.AddItem (attendedMOS);
+          mst.NextMachineStateTemplate = unattended;
+          daoFactory.MachineStateTemplateDAO.MakePersistent (mst);
+
+          InitializeObservationStateSlots (machine1, attendedMOS, user1);
+
+          // First step: the dynamic end is not known yet, the machine state template is applied aggressively
+          TestDynamicTime.SetResponses (x => x.CreateWithHint (R (4)));
+          {
+            var association = ModelDAOHelper.ModelFactory
+              .CreateMachineStateTemplateAssociation (machine1, mst, R (4));
+            association.User = user1;
+            association.DateTime = T (4);
+            association.Dynamic = ",Test";
+            daoFactory.MachineStateTemplateAssociationDAO.MakePersistent (association);
+          }
+          RunFirstSeveralTimes (10);
+          DAOFactory.EmptyAccumulators ();
+
+          Assert.Multiple (() => {
+            Assert.That (GetMachineStateTemplateAt (session, machine1, T (4)), Is.EqualTo (mst),
+              "the machine state template was not applied aggressively at T(4)");
+            Assert.That (GetMachineStateTemplateAt (session, machine1, T (12)), Is.EqualTo (mst),
+              "the machine state template was not applied aggressively at T(12)");
+          });
+
+          // The more recent association is fully analyzed while the dynamic end is still not known
+          // (it has a higher priority than the machine state template that is applied aggressively)
+          var later = laterAssociation (machine1, mst);
+          RunFirstSeveralTimes (10);
+          DAOFactory.EmptyAccumulators ();
+          Assert.Multiple (() => {
+            Assert.That (later.AnalysisStatus.IsCompletedSuccessfully (), Is.True,
+              "the more recent association was not analyzed before the second step");
+            Assert.That (session.CreateCriteria<MachineStateTemplateAssociation> ()
+              .List<MachineStateTemplateAssociation> ()
+              .Any (a => !string.IsNullOrEmpty (a.Dynamic) && a.Dynamic.EndsWith (",")
+                && object.Equals (a.MachineStateTemplate, unattended)
+                && !a.AnalysisStatus.IsCompletedSuccessfully ()),
+              Is.True, "no pending dynamic end tracker before the second step");
+          });
+
+          // Second step: the dynamic end is resolved
+          TestDynamicTime.SetResponses (secondStepResponse);
+          RunFirstSeveralTimes (20);
+          DAOFactory.EmptyAccumulators ();
+
+          check (session, machine1, mst, unattended);
+
+          transaction.Rollback ();
+        }
+      }
+      finally {
+        Lemoine.Extensions.ExtensionManager.ClearAdditionalExtensions ();
+        TestDynamicTime.Reset ();
+      }
+    }
+
+    /// <summary>
+    /// Create a more recent association, with a higher priority than the machine state template
+    /// that is applied aggressively, so that it is analyzed first
+    /// </summary>
+    static IMachineStateTemplateAssociation CreateLaterAssociation (IMachine machine, IMachineStateTemplate machineStateTemplate, UtcDateTimeRange range)
+    {
+      var association = ModelDAOHelper.ModelFactory
+        .CreateMachineStateTemplateAssociation (machine, machineStateTemplate, range);
+      association.DateTime = range.Lower.Value;
+      association.Priority = 2000;
+      return ModelDAOHelper.DAOFactory.MachineStateTemplateAssociationDAO.MakePersistent (association);
+    }
+
+    static IMachineStateTemplate GetAttended () =>
+      ModelDAOHelper.DAOFactory.MachineStateTemplateDAO.FindById ((int)StateTemplate.Attended);
+
+    /// <summary>
+    /// A more recent association from T(8) and a dynamic end at T(6), known after it:
+    /// the next machine state template applies on [T(6), T(8)) only
+    /// </summary>
+    [Test]
+    public void TestDynamicEnd_LaterAssociation_DynamicEndBefore ()
+    {
+      IMachineStateTemplate attended = null;
+      RunLaterAssociationTest ((machine, mst) => {
+          attended = GetAttended ();
+          return CreateLaterAssociation (machine, attended, R (8));
+        },
+        x => x.CreateFinal (T (6)),
+        (session, machine, mst, unattended) => {
+          Assert.Multiple (() => {
+            Assert.That (GetMachineStateTemplateAt (session, machine, T (5)), Is.EqualTo (mst), "wrong machine state template at T(5)");
+            Assert.That (GetMachineStateTemplateAt (session, machine, T (7)), Is.EqualTo (unattended), "wrong machine state template at T(7)");
+            Assert.That (GetMachineStateTemplateAt (session, machine, T (9)), Is.EqualTo (attended), "the later association was overwritten at T(9)");
+            Assert.That (GetMachineStateTemplateAt (session, machine, T (12)), Is.EqualTo (attended), "the later association was overwritten at T(12)");
+          });
+        });
+    }
+
+    /// <summary>
+    /// A more recent association from T(8) and a dynamic end at T(10), after it:
+    /// the next machine state template is not applied
+    /// </summary>
+    [Test]
+    public void TestDynamicEnd_LaterAssociation_DynamicEndAfter ()
+    {
+      IMachineStateTemplate attended = null;
+      RunLaterAssociationTest ((machine, mst) => {
+          attended = GetAttended ();
+          return CreateLaterAssociation (machine, attended, R (8));
+        },
+        x => x.CreateFinal (T (10)),
+        (session, machine, mst, unattended) => {
+          Assert.Multiple (() => {
+            Assert.That (GetMachineStateTemplateAt (session, machine, T (7)), Is.EqualTo (mst), "wrong machine state template at T(7)");
+            Assert.That (GetMachineStateTemplateAt (session, machine, T (9)), Is.EqualTo (attended), "the later association was overwritten at T(9)");
+            Assert.That (GetMachineStateTemplateAt (session, machine, T (12)), Is.EqualTo (attended), "the later association was overwritten at T(12)");
+          });
+        });
+    }
+
+    /// <summary>
+    /// A more recent association from T(8) with the same machine state template:
+    /// it is not overwritten by the next machine state template either
+    /// </summary>
+    [Test]
+    public void TestDynamicEnd_LaterAssociation_SameMachineStateTemplate ()
+    {
+      RunLaterAssociationTest ((machine, mst) => CreateLaterAssociation (machine, mst, R (8)),
+        x => x.CreateFinal (T (6)),
+        (session, machine, mst, unattended) => {
+          Assert.Multiple (() => {
+            Assert.That (GetMachineStateTemplateAt (session, machine, T (7)), Is.EqualTo (unattended), "wrong machine state template at T(7)");
+            Assert.That (GetMachineStateTemplateAt (session, machine, T (9)), Is.EqualTo (mst), "the later association was overwritten at T(9)");
+          });
+        });
+    }
+
+    /// <summary>
+    /// A bounded more recent association [T(8), T(10)): the next machine state template stops at T(8)
+    /// and the later association is kept.
+    /// Note: after T(10), the machine state template that was applied aggressively before the more recent association
+    /// remains, it is not replaced by the next machine state template
+    /// </summary>
+    [Test]
+    public void TestDynamicEnd_LaterBoundedAssociation ()
+    {
+      IMachineStateTemplate attended = null;
+      RunLaterAssociationTest ((machine, mst) => {
+          attended = GetAttended ();
+          return CreateLaterAssociation (machine, attended, R (8, 10));
+        },
+        x => x.CreateFinal (T (6)),
+        (session, machine, mst, unattended) => {
+          Assert.Multiple (() => {
+            Assert.That (GetMachineStateTemplateAt (session, machine, T (7)), Is.EqualTo (unattended), "wrong machine state template at T(7)");
+            Assert.That (GetMachineStateTemplateAt (session, machine, T (9)), Is.EqualTo (attended), "the later association was overwritten at T(9)");
+            Assert.That (GetMachineStateTemplateAt (session, machine, T (11)), Is.EqualTo (mst),
+              "the next machine state template was applied after the later association");
+          });
+        });
+    }
+
+    /// <summary>
+    /// The dynamic end is known at once, but a more recent association from T(8), with a higher priority,
+    /// was analyzed before: the next machine state template applies on [T(6), T(8)) only
+    /// </summary>
+    [Test]
+    public void TestDynamicEndKnownAtOnce_LaterAssociation ()
+    {
+      Lemoine.Extensions.ExtensionManager.Add (typeof (TestDynamicTime));
+
+      try {
+        IDAOFactory daoFactory = ModelDAOHelper.DAOFactory;
+        using (IDAOSession daoSession = daoFactory.OpenSession ())
+        using (IDAOTransaction transaction = daoSession.BeginTransaction ()) {
+          ISession session = NHibernateHelper.GetCurrentSession ();
+          IUser user1 = daoFactory.UserDAO.FindById (1);
+          IMonitoredMachine machine1 = daoFactory.MonitoredMachineDAO.FindById (3);
+          IMachineStateTemplate unattended = daoFactory.MachineStateTemplateDAO
+            .FindById ((int)StateTemplate.Unattended);
+          IMachineStateTemplate attended = GetAttended ();
+          IMachineObservationState attendedMOS = daoFactory.MachineObservationStateDAO
+            .FindById ((int)MachineObservationStateId.Attended);
+
+          IMachineStateTemplate mst = ModelDAOHelper.ModelFactory.CreateMachineStateTemplate ("TestDynamicEnd");
+          mst.AddItem (attendedMOS);
+          mst.NextMachineStateTemplate = unattended;
+          daoFactory.MachineStateTemplateDAO.MakePersistent (mst);
+
+          InitializeObservationStateSlots (machine1, attendedMOS, user1);
+
+          TestDynamicTime.SetResponses (x => x.CreateFinal (T (6)));
+          {
+            var association = ModelDAOHelper.ModelFactory
+              .CreateMachineStateTemplateAssociation (machine1, mst, R (4));
+            association.User = user1;
+            association.DateTime = T (4);
+            association.Dynamic = ",Test";
+            association.Priority = 10;
+            daoFactory.MachineStateTemplateAssociationDAO.MakePersistent (association);
+          }
+          CreateLaterAssociation (machine1, attended, R (8));
+
+          RunFirstSeveralTimes (20);
+          DAOFactory.EmptyAccumulators ();
+
+          Assert.Multiple (() => {
+            Assert.That (GetMachineStateTemplateAt (session, machine1, T (5)), Is.EqualTo (mst), "wrong machine state template at T(5)");
+            Assert.That (GetMachineStateTemplateAt (session, machine1, T (7)), Is.EqualTo (unattended), "wrong machine state template at T(7)");
+            Assert.That (GetMachineStateTemplateAt (session, machine1, T (9)), Is.EqualTo (attended), "the later association was overwritten at T(9)");
+          });
+
+          transaction.Rollback ();
+        }
+      }
+      finally {
+        Lemoine.Extensions.ExtensionManager.ClearAdditionalExtensions ();
+        TestDynamicTime.Reset ();
+      }
+    }
+
     [OneTimeSetUp]
     public void Init()
     {

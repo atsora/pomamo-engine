@@ -443,6 +443,42 @@ namespace Lemoine.GDBPersistentClasses
     }
 
     /// <summary>
+    /// Restrict a range that is applied late because of a dynamic time (dynamic start, dynamic end, next machine state template)
+    /// so that it stops before the first main machine state template association that was created after the main modification
+    ///
+    /// The more recent association has the priority: the machine state template of this association
+    /// (or the next one) never goes beyond its start, even if this more recent association is bounded
+    /// </summary>
+    /// <param name="range"></param>
+    /// <returns>restricted range, possibly empty</returns>
+    UtcDateTimeRange RestrictBeforeLaterAssociations (UtcDateTimeRange range)
+    {
+      if (range.IsEmpty ()) {
+        return range;
+      }
+
+      var mainModificationId = (this.MainModification ?? this).Id;
+      var laterAssociations = ModelDAOHelper.DAOFactory.MachineStateTemplateAssociationDAO
+        .FindLaterMainAssociations (this.Machine, mainModificationId, range);
+      var restrictedRange = range;
+      foreach (var laterAssociation in laterAssociations) {
+        if (Bound.Compare<DateTime> (laterAssociation.Begin, restrictedRange.Lower) <= 0) {
+          if (log.IsDebugEnabled) {
+            log.Debug ($"RestrictBeforeLaterAssociations: the later association {laterAssociation.Id} covers the start of {range} => empty");
+          }
+          return new UtcDateTimeRange ();
+        }
+        if (Bound.Compare<DateTime> (laterAssociation.Begin, restrictedRange.Upper) < 0) {
+          restrictedRange = new UtcDateTimeRange (restrictedRange.Lower, laterAssociation.Begin.Value);
+        }
+      }
+      if (log.IsDebugEnabled && !restrictedRange.Equals (range)) {
+        log.Debug ($"RestrictBeforeLaterAssociations: {range} restricted to {restrictedRange} because of a later association");
+      }
+      return restrictedRange;
+    }
+
+    /// <summary>
     /// Make the analysis
     /// </summary>
     public override void MakeAnalysis ()
@@ -607,6 +643,11 @@ namespace Lemoine.GDBPersistentClasses
           && (Bound.Compare<DateTime> (endHint.Upper, range.Upper) < 0)) {
           restrictedRange = new UtcDateTimeRange (range.Lower, endHint.Upper);
         }
+        if (!string.IsNullOrEmpty (this.Dynamic) && this.Dynamic.StartsWith ("?")) {
+          // Machine state template applied aggressively while its dynamic end is not known yet:
+          // a more recent association has the priority
+          restrictedRange = RestrictBeforeLaterAssociations (restrictedRange);
+        }
         if (log.IsDebugEnabled) {
           log.Debug ($"MakeAnalysis: consider step {range} restricted={restrictedRange}");
         }
@@ -735,8 +776,15 @@ namespace Lemoine.GDBPersistentClasses
         }
         else if (dynamicStartResponse.Final.HasValue) {
           var start = dynamicStartResponse.Final.Value;
-          var range = new UtcDateTimeRange (start, this.End);
-          if (!range.IsEmpty ()) {
+          // Note: this is also the case of a dynamic end tracker (with no limit) that applies the next machine state template:
+          // a more recent association has the priority
+          var range = RestrictBeforeLaterAssociations (new UtcDateTimeRange (start, this.End));
+          if (range.IsEmpty ()) {
+            if (log.IsDebugEnabled) {
+              log.Debug ($"MakeAnalysisDynamicStart: empty range from {start} => nothing to apply");
+            }
+          }
+          else {
             var subModification = this.Clone (range);
             subModification.Dynamic = "," + this.DynamicEnd;
             subModification = ModelDAOHelper.DAOFactory.MachineStateTemplateAssociationDAO.MakePersistent (subModification);
@@ -809,12 +857,20 @@ namespace Lemoine.GDBPersistentClasses
           if (log.IsDebugEnabled) {
             log.Debug ($"MakeAnalysisDynamicEndTrackerWithLimit: dynamic end {dynamicEnd} before the end {this.End} => apply {this.MachineStateTemplate} from it");
           }
-          var subModification = this.Clone (new UtcDateTimeRange (dynamicEnd));
-          subModification.Dynamic = null;
-          subModification.Option = subModification.Option?.Remove (AssociationOption.CancelAfterEnd);
-          subModification = ModelDAOHelper.DAOFactory.MachineStateTemplateAssociationDAO.MakePersistent (subModification);
-          subModification.Parent = this.MainModification ?? this;
-          subModification.Priority = this.Priority;
+          var range = RestrictBeforeLaterAssociations (new UtcDateTimeRange (dynamicEnd));
+          if (range.IsEmpty ()) {
+            if (log.IsDebugEnabled) {
+              log.Debug ($"MakeAnalysisDynamicEndTrackerWithLimit: a more recent association applies from {dynamicEnd} => no next machine state template");
+            }
+          }
+          else {
+            var subModification = this.Clone (range);
+            subModification.Dynamic = null;
+            subModification.Option = subModification.Option?.Remove (AssociationOption.CancelAfterEnd);
+            subModification = ModelDAOHelper.DAOFactory.MachineStateTemplateAssociationDAO.MakePersistent (subModification);
+            subModification.Parent = this.MainModification ?? this;
+            subModification.Priority = this.Priority;
+          }
           MarkAsCompleted ("");
         }
       }
@@ -851,19 +907,7 @@ namespace Lemoine.GDBPersistentClasses
       }
 
       // Restrict the cancellation up to the next association that was created afterwards
-      var mainModificationId = (this.MainModification ?? this).Id;
-      var restoreRange = new UtcDateTimeRange (this.Begin.Value, this.End.Value);
-      var laterAssociations = ModelDAOHelper.DAOFactory.MachineStateTemplateAssociationDAO
-        .FindByMachineAndPeriod (this.Machine, this.Begin.Value, this.End.Value)
-        .Where (a => mainModificationId < a.Id);
-      foreach (var laterAssociation in laterAssociations) {
-        var laterStart = Bound.Compare<DateTime> (laterAssociation.Begin, restoreRange.Lower) < 0
-          ? restoreRange.Lower.Value
-          : laterAssociation.Begin.Value;
-        if (Bound.Compare<DateTime> (laterStart, restoreRange.Upper) < 0) {
-          restoreRange = new UtcDateTimeRange (restoreRange.Lower, laterStart);
-        }
-      }
+      var restoreRange = RestrictBeforeLaterAssociations (new UtcDateTimeRange (this.Begin.Value, this.End.Value));
       if (restoreRange.IsEmpty ()) {
         MarkDynamicTimeNotApplicable ($"{reason} => the machine state template {trackedMachineStateTemplate} should be cancelled on {this.Range}, but a more recent association already applies");
         return;
@@ -1212,7 +1256,7 @@ namespace Lemoine.GDBPersistentClasses
       }
 
       UtcDateTimeRange restriction = new UtcDateTimeRange (new LowerBound<DateTime> (null), dynamicApplicableEnd);
-      UtcDateTimeRange restrictedRange = new UtcDateTimeRange (range.Intersects (restriction));
+      UtcDateTimeRange restrictedRange = RestrictBeforeLaterAssociations (new UtcDateTimeRange (range.Intersects (restriction)));
       if (restrictedRange.IsEmpty ()) {
         if (log.IsDebugEnabled) {
           log.Debug ("ApplyDynamicEnd: restricted range is empty => nothing to do");
@@ -1251,11 +1295,19 @@ namespace Lemoine.GDBPersistentClasses
         return;
       }
 
+      var range = RestrictBeforeLaterAssociations (new UtcDateTimeRange (dynamicApplicableEnd));
+      if (range.IsEmpty ()) {
+        if (log.IsDebugEnabled) {
+          log.Debug ($"ApplyNextMachineStateTemplate: a more recent association applies from {dynamicApplicableEnd} => {nextMachineStateTemplate} is not applied");
+        }
+        return;
+      }
+
       if (log.IsDebugEnabled) {
-        log.Debug ($"ApplyNextMachineStateTemplate: apply {nextMachineStateTemplate} from {dynamicApplicableEnd}");
+        log.Debug ($"ApplyNextMachineStateTemplate: apply {nextMachineStateTemplate} on {range}");
       }
       ModelDAOHelper.DAOFactory.MachineStateTemplateAssociationDAO
-        .InsertSub (this, new UtcDateTimeRange (dynamicApplicableEnd),
+        .InsertSub (this, range,
                     association => ApplyNextMachineStateTemplateSubChange (nextMachineStateTemplate, association), null);
     }
 

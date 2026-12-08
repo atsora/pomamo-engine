@@ -91,6 +91,11 @@ namespace Lemoine.WebDataAccess
       throw new NotImplementedException();
     }
 
+    public IList<IMachineStateTemplateAssociation> FindLaterMainAssociations (IMachine machine, long id, UtcDateTimeRange range)
+    {
+      throw new NotImplementedException ();
+    }
+
     public Task<IList<IMachineStateTemplateAssociation>> FindAllAsync ()
     {
       throw new NotImplementedException ();

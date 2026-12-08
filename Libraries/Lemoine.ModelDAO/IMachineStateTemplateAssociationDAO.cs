@@ -44,6 +44,16 @@ namespace Lemoine.ModelDAO
     IList<IMachineStateTemplateAssociation> FindByMachineAndPeriod(IMachine machine, DateTime start, DateTime end);
 
     /// <summary>
+    /// Get the main machine state template associations (not the sub-modifications) of a machine
+    /// that were created after the modification with the specified id and that overlap the specified range
+    /// </summary>
+    /// <param name="machine">not null</param>
+    /// <param name="id">id of the reference modification: only the associations with a greater id are returned</param>
+    /// <param name="range">not empty</param>
+    /// <returns></returns>
+    IList<IMachineStateTemplateAssociation> FindLaterMainAssociations (IMachine machine, long id, UtcDateTimeRange range);
+
+    /// <summary>
     /// Insert a row in database that corresponds to a sub-modification
     /// 
     /// Check first range is not null

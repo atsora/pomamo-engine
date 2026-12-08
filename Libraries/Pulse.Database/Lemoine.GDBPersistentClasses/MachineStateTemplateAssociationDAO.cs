@@ -55,6 +55,38 @@ namespace Lemoine.GDBPersistentClasses
     }
 
     /// <summary>
+    /// <see cref="IMachineStateTemplateAssociationDAO"/>
+    /// </summary>
+    /// <param name="machine">not null</param>
+    /// <param name="id"></param>
+    /// <param name="range">not empty</param>
+    /// <returns></returns>
+    public IList<IMachineStateTemplateAssociation> FindLaterMainAssociations (IMachine machine, long id, UtcDateTimeRange range)
+    {
+      Debug.Assert (null != machine);
+      Debug.Assert (!range.IsEmpty ());
+
+      var criteria = NHibernateHelper.GetCurrentSession ()
+        .CreateCriteria<MachineStateTemplateAssociation> ()
+        .Add (GetMachineCriterion (machine.Id))
+        .Add (Restrictions.Gt ("Id", id))
+        .Add (Restrictions.IsNull ("ParentGlobal"))
+        .Add (Restrictions.IsNull ("ParentMachine"));
+      if (range.Upper.HasValue) {
+        criteria = criteria
+          .Add (Restrictions.Lt ("Begin", (LowerBound<DateTime>)range.Upper.Value));
+      }
+      if (range.Lower.HasValue) {
+        criteria = criteria
+          .Add (Restrictions.Or (
+            Restrictions.IsNull ("End"),
+            Restrictions.Gt ("End", (UpperBound<DateTime>)range.Lower.Value)));
+      }
+      return criteria
+        .List<IMachineStateTemplateAssociation> ();
+    }
+
+    /// <summary>
     /// Insert a new row in database with a new manual reason
     /// </summary>
     public long Insert (IMachine machine, UtcDateTimeRange range, IMachineStateTemplate machineStateTemplate, AssociationOption option)
