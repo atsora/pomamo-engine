@@ -33,6 +33,20 @@ namespace Pulse.Extensions.Web.Reason
     /// several options instead
     /// </summary>
     string Value { get; }
+
+    /// <summary>
+    /// Name the operator is offered the reason under through this option
+    ///
+    /// Only a displayable option carries one (see <see cref="IReasonConfigAvailableOption.Displayable"/>).
+    /// null or empty: the name of the reason applies (<see cref="IReasonConfigReason.Name"/>)
+    ///
+    /// The display names of the displayable options of a reason differ, see
+    /// <see cref="ReasonConfigOptionDisplays"/>. Unlike the other properties of an option, it
+    /// may be written after the creation: see <see cref="ReasonConfigPropertyNames.OPTION_DISPLAYS"/>
+    ///
+    /// nullable
+    /// </summary>
+    string Display { get; }
   }
 
   /// <summary>
@@ -84,6 +98,15 @@ namespace Pulse.Extensions.Web.Reason
     /// example). A creation with this option is refused
     /// </summary>
     bool Creatable { get; }
+
+    /// <summary>
+    /// The option is a main one: a reason that carries it is offered to the operator through
+    /// it, under a display name of its own that may be configured
+    /// (<see cref="IReasonConfigOption.Display"/>)
+    ///
+    /// false for an option that only sets up another one, which never carries a display name
+    /// </summary>
+    bool Displayable { get; }
   }
 
   /// <summary>

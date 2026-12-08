@@ -85,5 +85,12 @@ namespace Pulse.Extensions.Web.Reason
     /// <see cref="IReasonConfigReason.Options"/>
     /// </summary>
     public const string OPTIONS = "options";
+
+    /// <summary>
+    /// <see cref="IReasonConfigOption.Display"/> of the options of
+    /// <see cref="IReasonConfigReason.Options"/>, which may be written after the creation,
+    /// unlike the options themselves
+    /// </summary>
+    public const string OPTION_DISPLAYS = "optionDisplays";
   }
 }
