@@ -27,6 +27,9 @@ namespace Lemoine.Business.Operation
   /// cycle duration of the operation is divided by a factor: the goal of type
   /// <see cref="GoalTypeId.QuantityVsProductionCycleDuration"/> of the machine, else a
   /// default factor
+  ///
+  /// The measured rate is at least <see cref="MachineMode.UtilizationRateByObservationState.MinProductionRate"/>
+  /// of the standard one: a machine that was hardly used may be used again at any time
   /// </summary>
   public sealed class OperationProductionRate
     : IRequest<OperationProductionRateResponse>
@@ -88,26 +91,24 @@ namespace Lemoine.Business.Operation
     /// <returns>null when the operation does not exist, or when it has no standard cycle duration and too few cycles were made</returns>
     public async Task<OperationProductionRateResponse> GetAsync ()
     {
-      if (!m_standardOnly) {
-        var history = await GetFromHistoryAsync ();
-        if (!(history is null)) {
-          return history;
-        }
-      }
+      var history = m_standardOnly ? null : await GetFromHistoryAsync ();
 
       using (var session = ModelDAOHelper.DAOFactory.OpenSession ()) {
         using (var transaction = session.BeginReadOnlyTransaction ("Business.OperationProductionRate")) {
           var operation = await ModelDAOHelper.DAOFactory.OperationDAO.FindByIdAsync (m_operationId);
           if (operation is null) {
             log.Error ($"GetAsync: operation {m_operationId} does not exist");
-            return null;
+            return history;
           }
           var standardCycleDuration = operation.GetStandardCycleDuration (m_machine);
           if (!standardCycleDuration.HasValue || (standardCycleDuration.Value <= TimeSpan.Zero)) {
             if (log.IsDebugEnabled) {
               log.Debug ($"GetAsync: operation {m_operationId} has no standard cycle duration");
             }
-            return null;
+            return history;
+          }
+          if (!(history is null)) {
+            return ApplyMinRate (history, standardCycleDuration.Value, MachineMode.UtilizationRateByObservationState.MinProductionRate);
           }
           var goal = ModelDAOHelper.DAOFactory.GoalDAO
             .FindMatch (GoalTypeId.QuantityVsProductionCycleDuration, null, m_machine);
@@ -119,6 +120,31 @@ namespace Lemoine.Business.Operation
           return FromStandard (standardCycleDuration.Value, factor, source);
         }
       }
+    }
+
+    /// <summary>
+    /// Limit how slow a measured production rate may be, compared with the standard
+    /// </summary>
+    /// <param name="rate">not null</param>
+    /// <param name="standardCycleDuration">strictly positive</param>
+    /// <param name="minRate">minimum share of the standard rate, between 0 and 1. 0: no minimum</param>
+    /// <returns>not null, with the standard cycle duration</returns>
+    public static OperationProductionRateResponse ApplyMinRate (OperationProductionRateResponse rate, TimeSpan standardCycleDuration, double minRate)
+    {
+      if (rate is null) {
+        throw new ArgumentNullException (nameof (rate));
+      }
+
+      if (0 < minRate) {
+        var maxCycleDuration = TimeSpan.FromTicks ((long)(standardCycleDuration.Ticks / minRate));
+        if (maxCycleDuration < rate.CycleDuration) {
+          if (log.IsDebugEnabled) {
+            log.Debug ($"ApplyMinRate: {rate} is slower than {minRate} of the standard => {maxCycleDuration}");
+          }
+          return new OperationProductionRateResponse (maxCycleDuration, OperationProductionRateSource.Minimum, standardCycleDuration);
+        }
+      }
+      return new OperationProductionRateResponse (rate.CycleDuration, rate.Source, standardCycleDuration);
     }
 
     /// <summary>
@@ -134,7 +160,7 @@ namespace Lemoine.Business.Operation
         log.Error ($"FromStandard: factor {factor} is not strictly positive");
         return null;
       }
-      return new OperationProductionRateResponse (TimeSpan.FromTicks ((long)(standardCycleDuration.Ticks / factor)), source);
+      return new OperationProductionRateResponse (TimeSpan.FromTicks ((long)(standardCycleDuration.Ticks / factor)), source, standardCycleDuration);
     }
 
     /// <summary>

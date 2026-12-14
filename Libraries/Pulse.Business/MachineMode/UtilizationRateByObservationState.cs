@@ -38,6 +38,9 @@ namespace Lemoine.Business.MachineMode
     static readonly string DEFAULT_NOT_PRODUCTION_KEY = "Business.MachineMode.UtilizationRateByObservationState.Default.NotProduction";
     static readonly double DEFAULT_NOT_PRODUCTION_DEFAULT = 0.1;
 
+    static readonly string MIN_PRODUCTION_KEY = "Business.MachineMode.UtilizationRateByObservationState.Min.Production";
+    static readonly double MIN_PRODUCTION_DEFAULT = 0.4;
+
     static readonly string CACHE_TIMEOUT_KEY = "Business.MachineMode.UtilizationRateByObservationState.CacheTimeOut";
     static readonly TimeSpan CACHE_TIMEOUT_DEFAULT = TimeSpan.FromHours (3);
 
@@ -50,6 +53,12 @@ namespace Lemoine.Business.MachineMode
     /// Past period the rates are computed over, by default
     /// </summary>
     public static TimeSpan DefaultPeriod => Lemoine.Info.ConfigSet.LoadAndGet (PERIOD_KEY, PERIOD_DEFAULT);
+
+    /// <summary>
+    /// Minimum utilization rate, between 0 and 1, to expect in a production period, whatever
+    /// the past one: a machine that was hardly used may be used again at any time. 0: no minimum
+    /// </summary>
+    public static double MinProductionRate => Lemoine.Info.ConfigSet.LoadAndGet (MIN_PRODUCTION_KEY, MIN_PRODUCTION_DEFAULT);
 
     /// <summary>
     /// Minimum time a machine observation state must have been observed in the period for its
@@ -151,6 +160,7 @@ namespace Lemoine.Business.MachineMode
           MachineObservationStateId = g.Key,
           TotalSeconds = g.Sum (s => s.Time.TotalSeconds),
           RunningSeconds = g.Where (IsRunning).Sum (s => s.Time.TotalSeconds),
+          Production = g.First ().MachineObservationState.IsProduction,
         })
         .ToList ();
 
@@ -166,9 +176,13 @@ namespace Lemoine.Business.MachineMode
         log.Warn ($"Compute: no activity data for machine {m_machine.Id} between {firstDay:yyyy-MM-dd} and {lastDay:yyyy-MM-dd} => the default rates apply");
       }
 
+      var minProductionRate = MinProductionRate;
+      var expectedOverallRate = UtilizationRateByObservationStateResponse.ComputeExpectedOverallRate (
+        byState.Select (x => (x.TotalSeconds, x.RunningSeconds, x.Production)), minProductionRate);
       return new UtilizationRateByObservationStateResponse (firstDay, lastDay, rates, overallRate,
         Lemoine.Info.ConfigSet.LoadAndGet (DEFAULT_PRODUCTION_KEY, DEFAULT_PRODUCTION_DEFAULT),
-        Lemoine.Info.ConfigSet.LoadAndGet (DEFAULT_NOT_PRODUCTION_KEY, DEFAULT_NOT_PRODUCTION_DEFAULT));
+        Lemoine.Info.ConfigSet.LoadAndGet (DEFAULT_NOT_PRODUCTION_KEY, DEFAULT_NOT_PRODUCTION_DEFAULT),
+        minProductionRate, expectedOverallRate);
     }
 
     static bool IsRunning (IMachineActivitySummary summary) =>

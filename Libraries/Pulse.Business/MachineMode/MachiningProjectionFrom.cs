@@ -20,7 +20,8 @@ namespace Lemoine.Business.MachineMode
   /// only planned a few days ahead from the machine state templates: after them, and in a
   /// slot whose state is not known yet or was hardly observed, the overall utilization
   /// rate of the machine applies. Without any data in the past period, a default rate of a
-  /// production period, or of a period that is not production, applies
+  /// production period, or of a period that is not production, applies. In a production
+  /// period, at least <see cref="UtilizationRateByObservationState.MinProductionRate"/> applies
   /// </summary>
   public sealed class MachiningProjectionFrom
     : IRequest<MachiningProjection>

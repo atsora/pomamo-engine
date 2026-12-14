@@ -22,7 +22,11 @@ namespace Lemoine.Business.Operation
     /// <summary>
     /// The standard cycle duration, with the default factor
     /// </summary>
-    Default
+    Default,
+    /// <summary>
+    /// The standard cycle duration, with the minimum production rate: the past cycles were slower
+    /// </summary>
+    Minimum
   }
 
   /// <summary>
@@ -36,11 +40,18 @@ namespace Lemoine.Business.Operation
     /// </summary>
     /// <param name="cycleDuration">strictly positive production time per cycle</param>
     /// <param name="source"></param>
-    public OperationProductionRateResponse (TimeSpan cycleDuration, OperationProductionRateSource source)
+    /// <param name="standardCycleDuration">standard cycle duration of the operation, null if not known</param>
+    public OperationProductionRateResponse (TimeSpan cycleDuration, OperationProductionRateSource source, TimeSpan? standardCycleDuration = null)
     {
       this.CycleDuration = cycleDuration;
       this.Source = source;
+      this.StandardCycleDuration = standardCycleDuration;
     }
+
+    /// <summary>
+    /// Standard cycle duration of the operation, with no stop. Null if it is not known
+    /// </summary>
+    public TimeSpan? StandardCycleDuration { get; }
 
     /// <summary>
     /// Production time one cycle takes, stops included: the time the machine spends in

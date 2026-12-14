@@ -4,6 +4,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Lemoine.Business.MachineMode
 {
@@ -31,7 +32,12 @@ namespace Lemoine.Business.MachineMode
     /// <param name="overallRate">utilization rate whatever the machine observation state, null if there is no data</param>
     /// <param name="defaultProductionRate">rate of a production period when there is no data</param>
     /// <param name="defaultNotProductionRate">rate of a period that is not production when there is no data</param>
-    public UtilizationRateByObservationStateResponse (DateTime firstDay, DateTime lastDay, IReadOnlyDictionary<int, double> rates, double? overallRate, double defaultProductionRate, double defaultNotProductionRate)
+    /// <param name="minProductionRate">minimum rate to expect in a production period, 0 if none</param>
+    /// <param name="expectedOverallRate">
+    /// overall rate once the minimum is applied to the production states, see
+    /// <see cref="ComputeExpectedOverallRate"/>. Null: overallRate
+    /// </param>
+    public UtilizationRateByObservationStateResponse (DateTime firstDay, DateTime lastDay, IReadOnlyDictionary<int, double> rates, double? overallRate, double defaultProductionRate, double defaultNotProductionRate, double minProductionRate = 0.0, double? expectedOverallRate = null)
     {
       if (rates is null) {
         throw new ArgumentNullException (nameof (rates));
@@ -43,6 +49,31 @@ namespace Lemoine.Business.MachineMode
       this.OverallRate = overallRate;
       this.DefaultProductionRate = defaultProductionRate;
       this.DefaultNotProductionRate = defaultNotProductionRate;
+      this.MinProductionRate = minProductionRate;
+      this.ExpectedOverallRate = expectedOverallRate ?? overallRate;
+    }
+
+    /// <summary>
+    /// Overall utilization rate once a minimum rate is applied to the production states only
+    /// </summary>
+    /// <param name="states">observed time, running time and production flag of each machine observation state, not null</param>
+    /// <param name="minProductionRate">between 0 and 1</param>
+    /// <returns>null if there is no data</returns>
+    public static double? ComputeExpectedOverallRate (IEnumerable<(double TotalSeconds, double RunningSeconds, bool Production)> states, double minProductionRate)
+    {
+      if (states is null) {
+        throw new ArgumentNullException (nameof (states));
+      }
+
+      double total = 0;
+      double running = 0;
+      foreach (var state in states) {
+        total += state.TotalSeconds;
+        running += state.Production
+          ? Math.Max (state.RunningSeconds, state.TotalSeconds * minProductionRate)
+          : state.RunningSeconds;
+      }
+      return (0 < total) ? running / total : (double?)null;
     }
 
     /// <summary>
@@ -69,6 +100,17 @@ namespace Lemoine.Business.MachineMode
     /// null if there is no data in the period
     /// </summary>
     public double? OverallRate { get; }
+
+    /// <summary>
+    /// Same as <see cref="OverallRate"/>, with at least <see cref="MinProductionRate"/> in the
+    /// production states: the rate to expect when nothing is known about a period
+    /// </summary>
+    public double? ExpectedOverallRate { get; }
+
+    /// <summary>
+    /// Minimum utilization rate to expect in a production period, whatever the past one
+    /// </summary>
+    public double MinProductionRate { get; }
 
     /// <summary>
     /// Utilization rate of a production period when there is no data in the period
@@ -100,11 +142,22 @@ namespace Lemoine.Business.MachineMode
     /// <item>else the default rate of a production period, or of a period that is not
     /// production. A period whose production is not known takes the production one</item>
     /// </list>
+    ///
+    /// At least <see cref="MinProductionRate"/> is expected in a production period: a machine
+    /// that was hardly used may be used again at any time
     /// </summary>
     /// <param name="machineObservationStateId">null if not known</param>
     /// <param name="production">null if not known</param>
     /// <returns></returns>
     public double GetExpectedRate (int? machineObservationStateId, bool? production)
+    {
+      var rate = GetPastRate (machineObservationStateId, production);
+      return (production ?? false)
+        ? Math.Max (rate, this.MinProductionRate)
+        : rate;
+    }
+
+    double GetPastRate (int? machineObservationStateId, bool? production)
     {
       if (machineObservationStateId.HasValue) {
         var rate = GetRate (machineObservationStateId.Value);
@@ -112,8 +165,11 @@ namespace Lemoine.Business.MachineMode
           return rate.Value;
         }
       }
-      if (this.OverallRate.HasValue) {
-        return this.OverallRate.Value;
+      // When it is not known whether the period is production, the minimum applies to the
+      // part of the time the machine is usually in production
+      var overallRate = production.HasValue ? this.OverallRate : this.ExpectedOverallRate;
+      if (overallRate.HasValue) {
+        return overallRate.Value;
       }
       return (production ?? true)
         ? this.DefaultProductionRate
