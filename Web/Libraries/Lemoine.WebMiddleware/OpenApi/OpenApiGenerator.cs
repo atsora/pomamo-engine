@@ -157,7 +157,7 @@ namespace Lemoine.WebMiddleware.OpenApi
         Parameters = new List<IOpenApiParameter> (),
         Responses = new OpenApiResponses (),
         Extensions = new Dictionary<string, IOpenApiExtension> {
-          ["x-contract"] = new JsonNodeExtension (JsonValue.Create (contract.FullName)),
+          ["x-contract"] = new JsonNodeExtension (JsonValue.Create (contract.FullName ?? contract.Name)),
         },
       };
 
