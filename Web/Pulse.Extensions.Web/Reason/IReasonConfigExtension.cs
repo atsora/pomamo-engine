@@ -22,7 +22,7 @@ namespace Pulse.Extensions.Web.Reason
   /// declared them or not.</item>
   ///
   /// A caller concatenates what the extensions return. On a write, it offers the request to
-  /// the extensions in the order of the priorities: each reads the options of the reason to
+  /// the extensions in the order of the priorities: each reads the options of the variants to
   /// tell whether it is one of its own
   ///
   /// <b>An id is declared by one extension only.</b> Two extensions that would declare the
@@ -48,7 +48,7 @@ namespace Pulse.Extensions.Web.Reason
     /// <summary>
     /// Priority of the extension, highest first
     ///
-    /// It orders the extensions a write is offered to, the options of the reason telling
+    /// It orders the extensions a write is offered to, the options of the variants telling
     /// which of them takes it
     /// </summary>
     double Priority { get; }
@@ -82,7 +82,7 @@ namespace Pulse.Extensions.Web.Reason
     /// <summary>
     /// Create a reason
     ///
-    /// The extension reads the options of the request to tell whether the reason is one of
+    /// The extension reads the options of the variants of the request to tell whether the reason is one of
     /// its own
     /// </summary>
     /// <param name="reason">not null, with no <see cref="IReasonConfigReason.ClassificationId"/> yet</param>
@@ -117,5 +117,33 @@ namespace Pulse.Extensions.Web.Reason
     /// <param name="classificationId">not null and not empty, see <see cref="IReasonConfigReason.ClassificationId"/></param>
     /// <returns>the extension archived something</returns>
     Task<bool> ArchiveReasonAsync (string classificationId);
+
+    /// <summary>
+    /// Add a variant to an existing reason
+    ///
+    /// The caller has checked the variants of the reason, the new one included (see
+    /// <see cref="ReasonConfigVariants"/>), and that this extension declares its options
+    /// </summary>
+    /// <param name="reason">not null, the current reason, without the new variant</param>
+    /// <param name="variant">not null, with no <see cref="IReasonConfigVariant.Id"/> yet</param>
+    /// <returns>the variant was added, false when the reason is not one of this extension</returns>
+    Task<bool> AddVariantAsync (IReasonConfigReason reason, IReasonConfigVariant variant);
+
+    /// <summary>
+    /// Change the display name of a variant
+    /// </summary>
+    /// <param name="variantId">not null and not empty, see <see cref="IReasonConfigVariant.Id"/></param>
+    /// <param name="display">nullable: null for the name of the reason</param>
+    /// <returns>the display name was changed, false when the variant is not one of this extension or already has it</returns>
+    Task<bool> UpdateVariantAsync (string variantId, string display);
+
+    /// <summary>
+    /// Archive a variant: it is not proposed any more
+    ///
+    /// The caller has checked that it is not the last one of the reason
+    /// </summary>
+    /// <param name="variantId">not null and not empty, see <see cref="IReasonConfigVariant.Id"/></param>
+    /// <returns>the variant was archived, false when it is not one of this extension</returns>
+    Task<bool> ArchiveVariantAsync (string variantId);
   }
 }

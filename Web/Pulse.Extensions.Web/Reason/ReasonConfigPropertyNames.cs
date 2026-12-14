@@ -82,15 +82,12 @@ namespace Pulse.Extensions.Web.Reason
     public const string MAX_DURATION = "maxDuration";
 
     /// <summary>
-    /// <see cref="IReasonConfigReason.Options"/>
+    /// <see cref="IReasonConfigReason.Variants"/>
+    ///
+    /// Read only, no variant may be added, renamed or archived. It is never passed to
+    /// <see cref="IReasonConfigExtension.UpdateReasonAsync"/>: the variants have methods of
+    /// their own
     /// </summary>
-    public const string OPTIONS = "options";
-
-    /// <summary>
-    /// <see cref="IReasonConfigOption.Display"/> of the options of
-    /// <see cref="IReasonConfigReason.Options"/>, which may be written after the creation,
-    /// unlike the options themselves
-    /// </summary>
-    public const string OPTION_DISPLAYS = "optionDisplays";
+    public const string VARIANTS = "variants";
   }
 }

@@ -23,7 +23,8 @@ namespace Pulse.Extensions.Web.Reason
     /// <summary>
     /// Identifier, unique across every extension
     ///
-    /// It is the ClassificationId the reason selections carry, which is not necessarily the
+    /// On a reason with no variant, it is the ClassificationId the reason selections carry (on
+    /// the other ones, see <see cref="IReasonConfigVariant.Id"/>). It is not necessarily the
     /// id of an <see cref="IReason"/>: it is one when a row of the reason table backs the
     /// declaration ("42"), and an alphanumeric identifier of the declaring extension
     /// otherwise ("MST7")
@@ -44,7 +45,7 @@ namespace Pulse.Extensions.Web.Reason
     /// They are named the way the schema names them, see <see cref="ReasonConfigPropertyNames"/>:
     /// "name", "code", "description", "color", "reportColor", "reasonGroup", "linkDirection",
     /// "displayPriority", "productionState", "planned", "detailsRequired",
-    /// "alwaysSecondLevel", "maxDuration", "options"
+    /// "alwaysSecondLevel", "maxDuration", "variants"
     ///
     /// An id is declared once, so this list stands as it is: there is nothing to merge
     ///
@@ -143,12 +144,12 @@ namespace Pulse.Extensions.Web.Reason
     TimeSpan? MaxDuration { get; }
 
     /// <summary>
-    /// The additional options this reason carries, never null
+    /// The variants of the reason, never null, the archived ones excluded, the oldest first
     ///
-    /// They are read only: an extension reads them to drive what it does, and to tell
-    /// whether a reason is one of its own. See
-    /// <see cref="IReasonConfigExtension.AvailableOptions"/>
+    /// Empty when the reason is offered to the operator directly, under its name. On a
+    /// creation, an extension reads their options to tell whether the reason is one of its
+    /// own, see <see cref="IReasonConfigExtension.AvailableOptions"/>
     /// </summary>
-    IEnumerable<IReasonConfigOption> Options { get; }
+    IEnumerable<IReasonConfigVariant> Variants { get; }
   }
 }

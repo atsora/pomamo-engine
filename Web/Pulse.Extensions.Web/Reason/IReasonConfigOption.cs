@@ -8,10 +8,10 @@ using System.Collections.Generic;
 namespace Pulse.Extensions.Web.Reason
 {
   /// <summary>
-  /// An additional option a reason carries
+  /// An option a variant of a reason carries, see <see cref="IReasonConfigVariant"/>
   ///
   /// Options are read only: an extension reads them and never writes them. They are what
-  /// tells which implementation a reason belongs to - an extension does not necessarily
+  /// tells which implementation a variant belongs to - an extension does not necessarily
   /// read every option that is declared
   /// </summary>
   public interface IReasonConfigOption
@@ -26,27 +26,13 @@ namespace Pulse.Extensions.Web.Reason
     /// <summary>
     /// Value of the option, not null and not empty
     ///
-    /// An option is turned on by being carried, always with a value: a reason that does not
+    /// An option is turned on by being carried, always with a value: a variant that does not
     /// carry it does not have it. An implementation refuses an option with no value
     ///
     /// One option carries one value: an option that would need several of them declares
     /// several options instead
     /// </summary>
     string Value { get; }
-
-    /// <summary>
-    /// Name the operator is offered the reason under through this option
-    ///
-    /// Only a displayable option carries one (see <see cref="IReasonConfigAvailableOption.Displayable"/>).
-    /// null or empty: the name of the reason applies (<see cref="IReasonConfigReason.Name"/>)
-    ///
-    /// The display names of the displayable options of a reason differ, see
-    /// <see cref="ReasonConfigOptionDisplays"/>. Unlike the other properties of an option, it
-    /// may be written after the creation: see <see cref="ReasonConfigPropertyNames.OPTION_DISPLAYS"/>
-    ///
-    /// nullable
-    /// </summary>
-    string Display { get; }
   }
 
   /// <summary>
@@ -91,7 +77,7 @@ namespace Pulse.Extensions.Web.Reason
     IEnumerable<IReasonConfigOptionChoice> Choices { get; }
 
     /// <summary>
-    /// The option may be set at the creation of a reason
+    /// The option may be set at the creation of a variant
     ///
     /// When false, the option is only declared so that a configuration screen may present it
     /// on the reasons that carry it, these reasons being configured another way (manually for
@@ -100,11 +86,10 @@ namespace Pulse.Extensions.Web.Reason
     bool Creatable { get; }
 
     /// <summary>
-    /// The option is a main one: a reason that carries it is offered to the operator through
-    /// it, under a display name of its own that may be configured
-    /// (<see cref="IReasonConfigOption.Display"/>)
+    /// The option is a main one: a variant carries exactly one of them, which tells how the
+    /// reason is offered to the operator
     ///
-    /// false for an option that only sets up another one, which never carries a display name
+    /// false for an option that only sets up a main one
     /// </summary>
     bool Displayable { get; }
   }
