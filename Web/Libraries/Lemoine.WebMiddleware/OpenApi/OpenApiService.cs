@@ -74,8 +74,22 @@ namespace Lemoine.WebMiddleware.OpenApi
       return await OpenApiGenerator.ToYamlAsync (document);
     }
 
+    /// <summary>
+    /// Version of the web service: the installed version of the software (registry on Windows,
+    /// VersionsDirectory on Linux), else the version of the entry assembly
+    /// </summary>
     static string GetVersion ()
     {
+      try {
+        if (Lemoine.Info.PulseVersions.Versions.TryGetValue ("Version", out var installedVersion)
+          && !string.IsNullOrWhiteSpace (installedVersion)) {
+          return installedVersion.Trim ();
+        }
+      }
+      catch (Exception ex) {
+        log.Error ("GetVersion: the installed version could not be read", ex);
+      }
+
       var assembly = Assembly.GetEntryAssembly () ?? typeof (OpenApiService).Assembly;
       var version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute> ()?.InformationalVersion
         ?? assembly.GetName ().Version?.ToString ()
