@@ -71,6 +71,7 @@ namespace Lemoine.Web.Misc
   [ApiResponse (HttpStatusCode.InternalServerError, "Oops, something broke")]
   [Route ("/Misc/Email/Send/Post", "POST", Summary = "Service to send an e-mail. The body is in the POST", Notes = "To use with ?To=&Subject=&Body=")]
   [Route ("/Misc/Email/Send/Post/{To}/{Subject}", "POST", Summary = "Service to send an e-mail. The body is in the POST", Notes = "")]
+  [ApiBody ("text/plain", Description = "Body of the e-mail")]
   public class EmailSendPostRequestDTO : IReturn<EmailSendResponseDTO>
   {
     /// <summary>

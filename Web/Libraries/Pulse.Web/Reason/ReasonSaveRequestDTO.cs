@@ -90,6 +90,7 @@ namespace Pulse.Web.Reason
   [Route("/Reason/ReasonSave/Post", "POST", Summary = "Service to save reasons for user interfaces. Compare to the /ReasonMachineAssociation/Save service, a post request is possible to post different ranges", Notes = "To use with ?MachineId=&ReasonId=&ReasonDetails=")]
   [Route("/Reason/ReasonSave/Post/{MachineId}/{ReasonId}", "POST", Summary = "Service to save reasons for user interfaces. Compare to the /ReasonMachineAssociation/Save service, a post request is possible to post different ranges", Notes = "")]
   [Route("/Reason/ReasonSave/Post/{MachineId}/{ReasonId}/{ReasonDetails}", "POST", Summary = "Service to save reasons for user interfaces. Compare to the /ReasonMachineAssociation/Save service, a post request is possible to post different ranges", Notes = "")]
+  [ApiBody (typeof (ReasonSavePostDTO), Description = "Ranges to which the reason applies, and optional reason data")]
   public class ReasonSavePostRequestDTO : IReturn<ReasonSaveResponseDTO>
   {
     /// <summary>

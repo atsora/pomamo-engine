@@ -19,7 +19,7 @@ namespace Lemoine.DTO
   [Route("/GetListOfShiftSlot/", "GET")]
   [Route("/GetListOfShiftSlot/{Begin}", "GET")]
   [Route("/GetListOfShiftSlot/{Begin}/{End}", "GET")]
-  public class GetListOfShiftSlot
+  public class GetListOfShiftSlot : IReturn<ListOfShiftRangeDTO>
   {
     /// <summary>
     /// Optional start of period in ISO format

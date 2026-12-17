@@ -19,7 +19,7 @@ namespace Lemoine.DTO
   [Route("/SaveSerialNumberV5/", "GET")]
   [Route("/SaveSerialNumberV5/{MachineId}/{DateTime}/{IsBegin}/{SerialNumber}", "GET")]
 
-  public class SaveSerialNumberV5
+  public class SaveSerialNumberV5 : IReturn<OkDTO>
   {
     /// <summary>
     /// Id of the Monitored Machine

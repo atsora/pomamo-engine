@@ -200,19 +200,86 @@ namespace Lemoine.WebMiddleware.OpenApi
           operation.Parameters.Add (CreateQueryParameter (schemaBuilder, property));
         }
         if (isBodyMethod) {
-          operation.RequestBody = new OpenApiRequestBody {
-            Required = false,
-            Description = $"Body read by the service itself ({handler?.Name}): its format is not declared by the request DTO",
-            Content = new Dictionary<string, IOpenApiMediaType> {
-              ["application/json"] = new OpenApiMediaType { Schema = new OpenApiSchema () },
-            },
-          };
+          operation.RequestBody = CreateBodyReadByService (schemaBuilder, contract, handler);
         }
       }
       operation.Parameters.Add (new OpenApiParameterReference (CULTURE_PARAMETER, document));
 
       AddResponses (operation, schemaBuilder, contract);
       return operation;
+    }
+
+    /// <summary>
+    /// Body of a service that reads it itself (<see cref="IBodySupport"/>): the <see cref="ApiBodyAttribute"/>
+    /// of the request DTO, else the second type argument of GenericPostOnlyNoCacheService, else an undeclared body
+    /// </summary>
+    static OpenApiRequestBody CreateBodyReadByService (OpenApiSchemaBuilder schemaBuilder, Type contract, Type? handler)
+    {
+      var source = $"Body read by the service itself ({handler?.Name})";
+      var apiBody = contract.GetCustomAttribute<ApiBodyAttribute> ();
+      if (apiBody is not null) {
+        IOpenApiSchema schema = apiBody.Type is null
+          ? CreateNonJsonBodySchema (apiBody.ContentType)
+          : schemaBuilder.GetSchema (apiBody.Type, OpenApiSchemaContext.RequestBody);
+        return new OpenApiRequestBody {
+          Required = apiBody.IsRequired,
+          Description = string.IsNullOrEmpty (apiBody.Description) ? source : $"{apiBody.Description}. {source}",
+          Content = new Dictionary<string, IOpenApiMediaType> {
+            [apiBody.ContentType] = new OpenApiMediaType { Schema = schema },
+          },
+        };
+      }
+
+      var postDtoType = GetGenericPostDtoType (handler);
+      if (postDtoType is not null) {
+        return new OpenApiRequestBody {
+          Required = true,
+          Description = $"{source}, deserialized into {postDtoType.Name}",
+          Content = new Dictionary<string, IOpenApiMediaType> {
+            ["application/json"] = new OpenApiMediaType { Schema = schemaBuilder.GetSchema (postDtoType, OpenApiSchemaContext.RequestBody) },
+          },
+        };
+      }
+
+      log.Warn ($"CreateBodyReadByService: the body of {contract.FullName} is not declared, add an ApiBody attribute");
+      return new OpenApiRequestBody {
+        Required = false,
+        Description = $"{source}: its format is not declared by the request DTO (ApiBody attribute)",
+        Content = new Dictionary<string, IOpenApiMediaType> {
+          ["application/json"] = new OpenApiMediaType { Schema = new OpenApiSchema () },
+        },
+      };
+    }
+
+    static IOpenApiSchema CreateNonJsonBodySchema (string contentType)
+    {
+      if (contentType.StartsWith ("text/", StringComparison.InvariantCultureIgnoreCase)) {
+        return new OpenApiSchema { Type = JsonSchemaType.String };
+      }
+      if (contentType.Equals ("multipart/form-data", StringComparison.InvariantCultureIgnoreCase)) {
+        return new OpenApiSchema {
+          Type = JsonSchemaType.Object,
+          Properties = new Dictionary<string, IOpenApiSchema> {
+            ["file"] = new OpenApiSchema { Type = JsonSchemaType.String, ContentMediaType = "application/octet-stream", Description = "File" },
+          },
+        };
+      }
+      // Binary content (OpenAPI 3.1: no schema type, a content media type)
+      return new OpenApiSchema { ContentMediaType = contentType };
+    }
+
+    /// <summary>
+    /// Second type argument of GenericPostOnlyNoCacheService&lt;TRequest, TPost&gt; in the base types of the handler
+    /// </summary>
+    static Type? GetGenericPostDtoType (Type? handler)
+    {
+      for (var type = handler; type is not null; type = type.BaseType) {
+        if (type.IsGenericType && type.GetGenericTypeDefinition ().Name.StartsWith ("GenericPostOnlyNoCacheService`", StringComparison.Ordinal)) {
+          var arguments = type.GetGenericArguments ();
+          return arguments.Length == 2 ? arguments[1] : null;
+        }
+      }
+      return null;
     }
 
     static OpenApiParameter CreateQueryParameter (OpenApiSchemaBuilder schemaBuilder, PropertyInfo property)
@@ -235,7 +302,10 @@ namespace Lemoine.WebMiddleware.OpenApi
 
     static void AddResponses (OpenApiOperation operation, OpenApiSchemaBuilder schemaBuilder, Type contract)
     {
-      var errorSchema = schemaBuilder.GetSchema (typeof (ErrorDTO), OpenApiSchemaContext.Response);
+      // The legacy services (namespace Lemoine.DTO) return their own ErrorDTO, of the same namespace as the request DTO
+      var errorType = (contract.Namespace is null ? null : contract.Assembly.GetType ($"{contract.Namespace}.ErrorDTO", false))
+        ?? typeof (ErrorDTO);
+      var errorSchema = schemaBuilder.GetSchema (errorType, OpenApiSchemaContext.Response);
       var responseType = GetResponseType (contract);
       IOpenApiSchema okSchema = responseType is null
         ? new OpenApiSchema ()

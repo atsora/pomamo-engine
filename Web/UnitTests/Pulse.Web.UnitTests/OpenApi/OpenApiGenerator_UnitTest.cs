@@ -121,10 +121,62 @@ namespace Pulse.Web.UnitTests.OpenApi
       public Task<object> Post (TestBodyRequestDTO request) => Task.FromResult<object> ("");
     }
 
-    static readonly Type[] TEST_CONTRACTS = { typeof (TestGetRequestDTO), typeof (TestPostRequestDTO), typeof (TestBodyRequestDTO) };
+    /// <summary>
+    /// POST request whose JSON body, read by the handler itself, is declared by ApiBody
+    /// </summary>
+    [Route ("/Other/Ranges", "POST", Summary = "Ranges")]
+    [ApiBody (typeof (Lemoine.Web.CommonRequestDTO.RangesPostDTO), Description = "Ranges")]
+    public class TestApiBodyRequestDTO : IReturn<TestNodeDTO>
+    {
+      /// <summary>Query parameter</summary>
+      public int NodeId { get; set; }
+    }
+
+    /// <summary>
+    /// POST request whose raw body, read by the handler itself, is declared by ApiBody
+    /// </summary>
+    [Route ("/Other/Raw", "POST", Summary = "Raw")]
+    [ApiBody ("application/octet-stream")]
+    public class TestRawBodyRequestDTO : IReturn<TestNodeDTO>
+    {
+    }
+
+    /// <summary>
+    /// POST request of a service that derives from GenericPostOnlyNoCacheService
+    /// </summary>
+    [Route ("/Other/GenericPost", "POST", Summary = "Generic POST")]
+    public class TestGenericPostRequestDTO : IReturn<TestNodeDTO>
+    {
+    }
+
+    /// <summary>
+    /// Body of <see cref="TestGenericPostRequestDTO"/>
+    /// </summary>
+    public class TestGenericPostDTO
+    {
+      /// <summary>Comment</summary>
+      public string? Comment { get; set; }
+    }
+
+    /// <summary>
+    /// Handler of <see cref="TestGenericPostRequestDTO"/>, whose body is a <see cref="TestGenericPostDTO"/>
+    /// </summary>
+    public class TestGenericPostService : Lemoine.Web.GenericPostOnlyNoCacheService<TestGenericPostRequestDTO, TestGenericPostDTO>
+    {
+      /// <summary>POST</summary>
+      public override Task<object> PostAsync (TestGenericPostDTO postDto) => Task.FromResult<object> (postDto);
+    }
+
+    static readonly Type[] TEST_CONTRACTS = { typeof (TestGetRequestDTO), typeof (TestPostRequestDTO), typeof (TestBodyRequestDTO),
+      typeof (TestApiBodyRequestDTO), typeof (TestRawBodyRequestDTO), typeof (TestGenericPostRequestDTO) };
 
     static OpenApiDocument GenerateTestDocument (string? domain = null) =>
-      new OpenApiGenerator (TEST_CONTRACTS, new Dictionary<Type, Type> { [typeof (TestBodyRequestDTO)] = typeof (TestBodyService) })
+      new OpenApiGenerator (TEST_CONTRACTS, new Dictionary<Type, Type> {
+        [typeof (TestBodyRequestDTO)] = typeof (TestBodyService),
+        [typeof (TestApiBodyRequestDTO)] = typeof (TestBodyService),
+        [typeof (TestRawBodyRequestDTO)] = typeof (TestBodyService),
+        [typeof (TestGenericPostRequestDTO)] = typeof (TestGenericPostService),
+      })
         .Generate ("Test", "1.0", domain);
 
     static OpenApiOperation GetOperation (OpenApiDocument document, string path, HttpMethod method)
@@ -149,7 +201,8 @@ namespace Pulse.Web.UnitTests.OpenApi
     public void TestGetParameters ()
     {
       var document = GenerateTestDocument ();
-      Assert.That (document.Paths.Keys, Is.EquivalentTo (new[] { "/TestNode", "/TestNode/Get/{NodeId}", "/TestNode/Save", "/Other/Upload/{NodeId}" }));
+      Assert.That (document.Paths.Keys, Is.EquivalentTo (new[] { "/TestNode", "/TestNode/Get/{NodeId}", "/TestNode/Save", "/Other/Upload/{NodeId}",
+        "/Other/Ranges", "/Other/Raw", "/Other/GenericPost" }));
 
       var byPath = GetOperation (document, "/TestNode/Get/{NodeId}", HttpMethod.Get);
       var parameters = byPath.Parameters!;
@@ -230,6 +283,40 @@ namespace Pulse.Web.UnitTests.OpenApi
     }
 
     /// <summary>
+    /// The body of a service that reads it itself: declared by ApiBody (JSON or raw),
+    /// or the second type argument of GenericPostOnlyNoCacheService
+    /// </summary>
+    [Test]
+    public void TestBodyReadByService ()
+    {
+      var document = GenerateTestDocument ();
+
+      var ranges = GetOperation (document, "/Other/Ranges", HttpMethod.Post);
+      var rangesSchema = ranges.RequestBody!.Content!["application/json"].Schema;
+      Assert.That (rangesSchema, Is.InstanceOf<OpenApiSchemaReference> ());
+      var rangesBody = GetComponent (document, ((OpenApiSchemaReference)rangesSchema!).Reference.Id!);
+      Assert.Multiple (() => {
+        Assert.That (ranges.RequestBody.Required, Is.True);
+        Assert.That (ranges.RequestBody.Description, Does.StartWith ("Ranges"));
+        Assert.That (rangesBody.Properties!["Ranges"].Type, Is.EqualTo (JsonSchemaType.Array));
+        Assert.That (ranges.Parameters!.Select (p => p.Name), Is.EquivalentTo (new[] { "NodeId", OpenApiGenerator.CULTURE_PARAMETER }));
+      });
+
+      var raw = GetOperation (document, "/Other/Raw", HttpMethod.Post);
+      Assert.Multiple (() => {
+        Assert.That (raw.RequestBody!.Content!.Keys, Is.EquivalentTo (new[] { "application/octet-stream" }));
+        Assert.That (((OpenApiSchema)raw.RequestBody.Content["application/octet-stream"].Schema!).ContentMediaType, Is.EqualTo ("application/octet-stream"));
+      });
+
+      var genericPost = GetOperation (document, "/Other/GenericPost", HttpMethod.Post);
+      var genericSchema = genericPost.RequestBody!.Content!["application/json"].Schema;
+      Assert.Multiple (() => {
+        Assert.That (genericPost.RequestBody.Description, Does.Contain (nameof (TestGenericPostDTO)));
+        Assert.That (genericSchema, Is.InstanceOf<OpenApiSchemaReference> ());
+      });
+    }
+
+    /// <summary>
     /// The domain filter
     /// </summary>
     [Test]
@@ -254,6 +341,7 @@ namespace Pulse.Web.UnitTests.OpenApi
         typeof (Lemoine.Web.Cache.FlushCacheService).Assembly,
         typeof (Pulse.Web.Machine.GroupService).Assembly,
         typeof (OpenApiService).Assembly,
+        typeof (Lemoine.WebService.ServiceHelper).Assembly,
       };
       var assembliesResolver = new ServiceAssembliesFromList (assemblies);
       var routes = new ContractRouteInitializerAssemblies (assembliesResolver);
@@ -269,6 +357,16 @@ namespace Pulse.Web.UnitTests.OpenApi
       var currentReason = GetOperation (document, "/Reason/CurrentReason/Get/{MachineId}", HttpMethod.Get);
       Assert.That (currentReason.Responses!["200"].Content!["application/json"].Schema!.AnyOf!.OfType<OpenApiSchemaReference> ().First ().Reference.Id,
         Is.EqualTo ("CurrentReasonResponseDTO"));
+      // Legacy service: its response type and its own ErrorDTO (namespace Lemoine.DTO)
+      var lastShift = GetOperation (document, "/GetLastShift", HttpMethod.Get);
+      var lastShiftResponses = lastShift.Responses!["200"].Content!["application/json"].Schema!.AnyOf!.OfType<OpenApiSchemaReference> ()
+        .Select (r => r.Reference.Id).ToList ();
+      Assert.Multiple (() => {
+        Assert.That (lastShiftResponses[0], Is.EqualTo ("LastShiftDTO"));
+        Assert.That (GetComponent (document, lastShiftResponses[1]!).Properties!["Status"].Enum!.Select (e => e.ToString ()), Does.Contain ("PERMANENT"));
+      });
+      var reasonSave = GetOperation (document, "/ReasonSave/Post", HttpMethod.Post);
+      Assert.That (reasonSave.RequestBody!.Content!["application/json"].Schema, Is.InstanceOf<OpenApiSchemaReference> ());
 
       var yaml = await OpenApiGenerator.ToYamlAsync (document);
       // To write the document into a file, for example to compare it with a contract of atracking-graphql/rest

@@ -20,7 +20,7 @@ namespace Lemoine.DTO
   [Route("/GetOperationCycles/Id", "GET")]
   [Route("/GetOperationCycles/Id/Begin", "GET")]
   [Route("/GetOperationCycles/Id/Begin/End", "GET")]
-  public class GetOperationCycles
+  public class GetOperationCycles : IReturn<System.Collections.Generic.List<OperationCycleDTO>>
   {
 
     /// <summary>

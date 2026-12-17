@@ -18,7 +18,7 @@ namespace Lemoine.DTO
   /// Request DTO for GetNonConformanceReasonList
   /// </summary>
   [Route("/GetNonConformanceReasonList/", "GET")]
-  public class GetNonConformanceReasonList
+  public class GetNonConformanceReasonList : IReturn<System.Collections.Generic.List<NonConformanceReasonDTO>>
   {
   }
 }

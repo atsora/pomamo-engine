@@ -19,7 +19,7 @@ namespace Lemoine.DTO
   [Route("/SaveNonConformanceReport/", "GET")]
   [Route("/SaveNonConformanceReport/{DeliverablePieceId}/{NonConformanceReasonId}/{IntermediateWorkPieceId}/{MachineId}/{Fixable}/{OperationDateTime}", "GET")]
   [Route("/SaveNonConformanceReport/{DeliverablePieceId}/{NonConformanceReasonId}/{IntermediateWorkPieceId}/{MachineId}/{Fixable}/{OperationDateTime}/{NonConformanceDetails}", "GET")]
-  public class SaveNonConformanceReport
+  public class SaveNonConformanceReport : IReturn<OkDTO>
   {
 
     /// <summary>

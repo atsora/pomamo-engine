@@ -17,7 +17,7 @@ namespace Lemoine.DTO
   /// Request DTO for GetMachineObservationStateSelection
   /// </summary>
   [Route("/GetMachineObservationStateSelection/", "GET")]
-  public class GetMachineObservationStateSelection
+  public class GetMachineObservationStateSelection : IReturn<System.Collections.Generic.List<MachineObservationStateDTO>>
   {
     // nothing
   }

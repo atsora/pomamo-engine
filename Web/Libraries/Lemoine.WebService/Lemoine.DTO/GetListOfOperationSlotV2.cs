@@ -20,7 +20,7 @@ namespace Lemoine.DTO
   [Route("/GetListOfOperationSlotV2/{Id}", "GET")]
   [Route("/GetListOfOperationSlotV2/{Id}/{Begin}", "GET")]
   [Route("/GetListOfOperationSlotV2/{Id}/{Begin}/{End}", "GET")]
-  public class GetListOfOperationSlotV2
+  public class GetListOfOperationSlotV2 : IReturn<ListOfOperationSlotV2DTO>
   {
     /// <summary>
     /// Id of requested machine

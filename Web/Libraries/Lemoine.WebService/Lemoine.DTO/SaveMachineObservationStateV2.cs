@@ -18,7 +18,7 @@ namespace Lemoine.DTO
   /// </summary>
   [Route("/SaveMachineObservationStateV2/", "GET")]
   [Route("/SaveMachineObservationStateV2/{Id}/{MachineObservationStateId}/{Begin}/{End}", "GET")]
-  public class SaveMachineObservationStateV2
+  public class SaveMachineObservationStateV2 : IReturn<OkDTO>
   {
     /// <summary>
     /// Machine Id

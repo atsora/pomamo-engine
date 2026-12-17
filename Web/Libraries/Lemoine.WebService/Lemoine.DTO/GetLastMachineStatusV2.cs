@@ -17,7 +17,7 @@ namespace Lemoine.DTO
   [Route ("/GetLastMachineStatusV2/", "GET")]
   [Route ("/GetLastMachineStatusV2/{Id}", "GET")]
   [Route ("/GetLastMachineStatusV2/{Id}/{Begin}", "GET")]
-  public class GetLastMachineStatusV2
+  public class GetLastMachineStatusV2 : IReturn<LastMachineExtendedStatusV2DTO>
   {
     /// <summary>
     /// Id of requested machine

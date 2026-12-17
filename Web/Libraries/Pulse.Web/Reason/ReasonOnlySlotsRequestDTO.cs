@@ -69,6 +69,7 @@ namespace Pulse.Web.Reason
   [Route("/ReasonOnlySlots/Post/{MachineId}", "POST", Summary = "Get the reason (only) slots in 1 or more specified ranges", Notes = "")]
   [Route("/Reason/ReasonOnlySlots/Post", "POST", Summary = "Get the reason (only) slots in a specified range", Notes = "To use with ?MachineId=")]
   [Route("/Reason/ReasonOnlySlots/Post/{MachineId}", "POST", Summary = "Get the reason (only) slots in 1 or more specified ranges", Notes = "")]
+  [ApiBody (typeof (Lemoine.Web.CommonRequestDTO.RangesPostDTO), Description = "Ranges of the reason slots")]
   public class ReasonOnlySlotsPostRequestDTO : IReturn<ReasonOnlySlotsResponseDTO>
   {
     /// <summary>

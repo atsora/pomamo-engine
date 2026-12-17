@@ -19,7 +19,7 @@ namespace Lemoine.DTO
   [Route("/GetLastCycleWithSerialNumberV2/", "GET")]
   [Route("/GetLastCycleWithSerialNumberV2/{Id}", "GET")]
   [Route("/GetLastCycleWithSerialNumberV2/{Id}/{Begin}", "GET")]
-  public class GetLastCycleWithSerialNumberV2
+  public class GetLastCycleWithSerialNumberV2 : IReturn<LastCycleWithSerialNumberV2DTO>
   {
     /// <summary>
     /// Id of requested machine

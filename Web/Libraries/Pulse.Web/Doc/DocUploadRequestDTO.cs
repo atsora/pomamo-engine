@@ -15,6 +15,7 @@ namespace Pulse.Web.Doc
   [Api ("Request DTO for /Doc/Upload service")]
   [ApiResponse (HttpStatusCode.InternalServerError, "Oops, something broke")]
   [Route ("/Doc/Upload", "POST", Summary = "Upload a new revision of a document, the content being the raw request body", Notes = "To use with ?DocId= (new revision of an existing document), ?Path= (the document is created if it does not exist yet) or neither (new document with a generated path, ending with &FileName= if set), and optionally &Description=, &Tags= (separated by a comma) and &KindId=")]
+  [ApiBody ("application/octet-stream", Description = "Content of the document")]
   public class DocUploadRequestDTO : IReturn<DocUploadResponseDTO>
   {
     /// <summary>

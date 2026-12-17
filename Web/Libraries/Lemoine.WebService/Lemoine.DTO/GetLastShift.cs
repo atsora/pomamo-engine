@@ -19,7 +19,7 @@ namespace Lemoine.DTO
   [Api("Request DTO for GetLastShift service")]
   [Route("/GetLastShift/", "GET", Summary="Default route to be used in combination with ?MachineId=xxx")]
   [Route("/GetLastShift/{MachineId}", "GET", Summary="Default request")]
-  public class GetLastShift
+  public class GetLastShift : IReturn<LastShiftDTO>
   {
     /// <summary>
     /// Machine Id

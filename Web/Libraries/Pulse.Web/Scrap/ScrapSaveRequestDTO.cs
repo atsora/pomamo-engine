@@ -38,6 +38,7 @@ namespace Pulse.Web.Scrap
   [Route ("/ScrapSave/Post/{MachineId}", "POST", Summary = "Service to save a scrap report", Notes = "")]
   [Route ("/Scrap/ScrapSave/Post", "POST", Summary = "Service to save a scrap report", Notes = "To use with ?MachineId")]
   [Route ("/Scrap/ScrapSave/Post/{MachineId}", "POST", Summary = "Service to save a scrap report", Notes = "")]
+  [ApiBody (typeof (ScrapSavePostDTO), Description = "Scrap report")]
   public class ScrapSavePostRequestDTO : IReturn<ScrapSaveResponseDTO>
   {
     /// <summary>

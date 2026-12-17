@@ -36,6 +36,7 @@
     <ProjectReference Include="..\..\..\Libraries\Pulse.Extensions\Pulse.Extensions.csproj" />
     <ProjectReference Include="..\..\..\Plugins\Lemoine.Plugin.ReasonDefaultManagement\Lemoine.Plugin.ReasonDefaultManagement.csproj" />
     <ProjectReference Include="..\..\Libraries\Lemoine.Web\Lemoine.Web.csproj" />
+    <ProjectReference Include="..\..\Libraries\Lemoine.WebService\Lemoine.WebService.csproj" />
     <ProjectReference Include="..\..\Libraries\Pulse.Web\Pulse.Web.csproj" />
     <ProjectReference Include="..\..\Plugins\Progress\Lemoine.Plugin.ComingEventCycleEnd\Lemoine.Plugin.ComingEventCycleEnd.csproj" />
     <ProjectReference Include="..\..\Plugins\Progress\Lemoine.Plugin.ComingEventStop\Lemoine.Plugin.ComingEventStop.csproj" />

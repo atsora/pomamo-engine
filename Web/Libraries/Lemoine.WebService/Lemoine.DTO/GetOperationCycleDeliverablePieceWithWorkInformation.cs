@@ -21,7 +21,7 @@ namespace Lemoine.DTO
   [Route("/GetOperationCycleDeliverablePieceWithWorkInformation/{Begin}/{End}", "GET")]
   [Route("/GetOperationCycleDeliverablePieceWithWorkInformation/Machine/{MachineId}/{Begin}/{End}", "GET")]
   [Route("/GetOperationCycleDeliverablePieceWithWorkInformation/Department/{DepartmentId}/{MachineId}/{Begin}/{End}", "GET")]
-  public class GetOperationCycleDeliverablePieceWithWorkInformation
+  public class GetOperationCycleDeliverablePieceWithWorkInformation : IReturn<OperationCycleDeliverablePieceWithWorkInformationDTO>
   {
     /// <summary>
     /// Id of department

@@ -17,7 +17,7 @@ namespace Lemoine.DTO
   /// Request DTO for GetMachineTree
   /// </summary>
   [Route("/GetMachineTree/", "GET")]
-  public class GetMachineTree
+  public class GetMachineTree : IReturn<MachineTreeDTO>
   {
   }
 }

@@ -55,6 +55,7 @@ namespace Pulse.Web.Reason
   [Route("/ReasonSelection/Post/{MachineId}", "POST", Summary="Get the reason selection from a list of specified ranges using a POST command")]
   [Route("/Reason/ReasonSelection/Post", "POST", Summary="Get the reason selection from a list of specified ranges using a POST command", Notes = "To use with ?MachineId=")]
   [Route("/Reason/ReasonSelection/Post/{MachineId}", "POST", Summary="Get the reason selection from a list of specified ranges using a POST command")]
+  [ApiBody (typeof (Lemoine.Web.CommonRequestDTO.RangesPostDTO), Description = "Ranges of the reason slots to select a reason for")]
   public class ReasonSelectionPostRequestDTO : IReturn<ReasonSelectionResponseDTO>
   {
     /// <summary>

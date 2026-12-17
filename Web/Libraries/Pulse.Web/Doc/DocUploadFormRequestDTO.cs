@@ -17,6 +17,7 @@ namespace Pulse.Web.Doc
   [Api ("Request DTO for /Doc/UploadForm service")]
   [ApiResponse (HttpStatusCode.InternalServerError, "Oops, something broke")]
   [Route ("/Doc/UploadForm", "POST", Summary = "Upload a new revision of a document from a multipart/form-data form", Notes = "The file is the first file of the form. Fields (or query parameters): DocId (new revision of an existing document), Path (the document is created if it does not exist yet) or neither (new document with a path generated from the file name), and optionally Description, Tags (separated by a comma) and KindId")]
+  [ApiBody ("multipart/form-data", Description = "Form whose first file is the content of the document; the other fields are those of the query string")]
   public class DocUploadFormRequestDTO : IReturn<DocUploadResponseDTO>
   {
     /// <summary>

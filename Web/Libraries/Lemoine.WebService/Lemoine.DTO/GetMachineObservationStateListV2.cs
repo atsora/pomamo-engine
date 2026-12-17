@@ -20,7 +20,7 @@ namespace Lemoine.DTO
   [Route("/GetMachineObservationStateListV2/{Id}", "GET")]
   [Route("/GetMachineObservationStateListV2/{Id}/{Begin}", "GET")]
   [Route("/GetMachineObservationStateListV2/{Id}/{Begin}/{End}", "GET")]
-  public class GetMachineObservationStateListV2
+  public class GetMachineObservationStateListV2 : IReturn<MachineObservationStateSlotListV2DTO>
   {
     /// <summary>
     /// Machine id

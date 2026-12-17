@@ -20,7 +20,7 @@ namespace Lemoine.DTO
   [Route("/GetCyclesWithWorkInformationsInPeriodV2/{Id}", "GET")]
   [Route("/GetCyclesWithWorkInformationsInPeriodV2/{Id}/{Begin}", "GET")]
   [Route("/GetCyclesWithWorkInformationsInPeriodV2/{Id}/{Begin}/{End}", "GET")]
-  public class GetCyclesWithWorkInformationsInPeriodV2
+  public class GetCyclesWithWorkInformationsInPeriodV2 : IReturn<CyclesWithWorkInformationsInPeriodV2DTO>
   {
     /// <summary>
     /// Id of requested machine

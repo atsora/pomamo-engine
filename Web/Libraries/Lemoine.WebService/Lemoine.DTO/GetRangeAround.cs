@@ -20,7 +20,7 @@ namespace Lemoine.DTO
   [Route("/GetRangeAround/{Around}", "GET")]
   [Route("/GetRangeAround/{Around}/{RangeType}", "GET")]
   [Route("/GetRangeAround/{Around}/{RangeType}/{RangeSize}", "GET")]
-  public class GetRangeAround
+  public class GetRangeAround : IReturn<RangeDTO>
   {
     /// <summary>
     /// Date time in ISO format
