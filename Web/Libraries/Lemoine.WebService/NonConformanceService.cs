@@ -24,21 +24,6 @@ namespace Lemoine.WebService
 
     static readonly ILog log = LogManager.GetLogger(typeof (NonConformanceService).FullName);
     
-#region GetNonConformanceReasonList
-    /// <summary>
-    /// Response to GET request for GetNonConformanceReasonList
-    /// </summary>
-    /// <param name="request"></param>
-    /// <returns></returns>
-    public object Get(Lemoine.DTO.GetNonConformanceReasonList request) {
-      return new GetNonConformanceReasonListService().Get(this.GetCacheClient(),
-                                                          base.RequestContext,
-                                                          base.Request,
-                                                          request);
-    }
-#endregion //GetNonConformanceReason
-    
-    
 #region SaveNonConformanceReport
     /// <summary>
     /// 
