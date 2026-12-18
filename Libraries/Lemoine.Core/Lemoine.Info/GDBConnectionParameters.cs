@@ -113,6 +113,7 @@ namespace Lemoine.Info
     static readonly string CONNECTION_IDLE_LIFETIME_KEY = "Database.Npgsql.ConnectionIdleLifetime";
     static readonly TimeSpan CONNECTION_IDLE_LIFETIME_DEFAULT = TimeSpan.FromSeconds (0); // 0s: default value
 
+#if !NET40 // Only used by SetNpgsqlSwitches, see below
     /// <summary>
     /// Disable the conversion of DateTime.MinValue and DateTime.MaxValue to -infinity and infinity
     /// that was introduced in Npgsql 6
@@ -121,6 +122,7 @@ namespace Lemoine.Info
     /// </summary>
     static readonly string DISABLE_DATETIME_INFINITY_CONVERSIONS_KEY = "Database.Npgsql.DisableDateTimeInfinityConversions";
     static readonly bool DISABLE_DATETIME_INFINITY_CONVERSIONS_DEFAULT = true;
+#endif // !NET40
 
     static readonly ILog log = LogManager.GetLogger(typeof (GDBConnectionParameters).FullName);
 
