@@ -86,7 +86,6 @@
     <Platform Project="x86" />
     <Build Solution="*|Any CPU" Project="false" />
   </Project>
-  <Project Path="../../../Plugins/Lemoine.Plugin.PushTask/Lemoine.Plugin.PushTask.csproj" />
   <Project Path="../../../Plugins/Lemoine.Plugin.SetupSwitcher/Lemoine.Plugin.SetupSwitcher.csproj">
     <Platform Project="x86" />
     <Build Solution="*|Any CPU" Project="false" />

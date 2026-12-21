@@ -68,13 +68,8 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(Configuration)'=='VS'">  <!-- include plugins .dll files for tests (instead of ProjectReference) - projects must be compiled in sln -->
-    <None Include="..\..\Plugins\Lemoine.Plugin.ReasonDefaultManagement\bin\$(Configuration)\net8.0\Lemoine.Plugin.ReasonDefaultManagement.dll" Visible="true" CopyToOutputDirectory="Always" CopyToPublishDirectory="Never" />
-    <None Include="..\..\Plugins\Lemoine.Plugin.ReasonDefaultManagement\bin\$(Configuration)\net8.0\Lemoine.Plugin.ReasonDefaultManagement.deps.json" Visible="true" CopyToOutputDirectory="Always" CopyToPublishDirectory="Never" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <None Remove="..\..\Plugins\Lemoine.Plugin.ReasonDefaultManagement\bin\VS\net8.0\Lemoine.Plugin.ReasonDefaultManagement.deps.json" />
-    <None Remove="..\..\Plugins\Lemoine.Plugin.ReasonDefaultManagement\bin\VS\net8.0\Lemoine.Plugin.ReasonDefaultManagement.dll" />
+    <None Include="..\..\Plugins\Lemoine.Plugin.ReasonDefaultManagement\bin\$(ProductDir)\$(Configuration)\net8.0\Lemoine.Plugin.ReasonDefaultManagement.dll" Visible="true" CopyToOutputDirectory="Always" CopyToPublishDirectory="Never" />
+    <None Include="..\..\Plugins\Lemoine.Plugin.ReasonDefaultManagement\bin\$(ProductDir)\$(Configuration)\net8.0\Lemoine.Plugin.ReasonDefaultManagement.deps.json" Visible="true" CopyToOutputDirectory="Always" CopyToPublishDirectory="Never" />
   </ItemGroup>
 
   <ItemGroup>
