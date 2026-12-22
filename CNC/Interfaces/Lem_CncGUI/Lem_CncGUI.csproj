@@ -1,9 +1,8 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="Microsoft.NET.Sdk">
-  <Sdk Name="Microsoft.Build.CentralPackageVersions" Version="2.0.1" />
 
   <PropertyGroup>
-    <TargetFrameworks>net8.0-windows;net48</TargetFrameworks>
+    <TargetFrameworks>$(DotNetCoreWindowsTfm);net48</TargetFrameworks>
     <OutputType>WinExe</OutputType>
     <Platforms>x86;x64</Platforms>
     <UseWindowsForms>true</UseWindowsForms>
@@ -11,7 +10,6 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <RootNamespace>Lem_CncGUI</RootNamespace>
     <AssemblyName>Lem_CncGUI</AssemblyName>
-    <EnableUnsafeBinaryFormatterSerialization>true</EnableUnsafeBinaryFormatterSerialization>
     <!-- Temporary work around -->
   </PropertyGroup>
   <PropertyGroup Condition="'$(TargetFramework)' != 'net48'">
@@ -47,8 +45,8 @@
     <!--indirect dependency for Lemoine.Cnc.Serial -->
     <PackageReference Include="System.Data.SQLite.Core" />
     <!-- indirect dependency for Lemoine.Cnc.SQLiteQueue -->
-    <PackageReference Include="System.Net.Primitives" />
-    <PackageReference Include="System.Text.Json" />
+    <PackageReference Include="System.Net.Primitives" Condition="'$([MSBuild]::GetTargetFrameworkIdentifier($(TargetFramework)))' != '.NETCoreApp'" />
+    <PackageReference Include="System.Text.Json" Condition="'$([MSBuild]::GetTargetFrameworkIdentifier($(TargetFramework)))' != '.NETCoreApp'" />
 
     <ProjectReference Include="..\..\..\Libraries\Lemoine.FSharp\Lemoine.FSharp.fsproj" AdditionalProperties="Platform=AnyCPU" />
     <ProjectReference Include="..\..\..\Alert\Lemoine.Extensions.Alert\Lemoine.Extensions.Alert.csproj" AdditionalProperties="Platform=AnyCPU" />
@@ -80,7 +78,7 @@
   </ItemGroup-->
   <!-- TODO: do not publish in case of a global compilation -->
   <ItemGroup>
-    <None Remove="bin\VS\net8.0\runtimes\win-x86\native\SQLite.Interop.dll" />
+    <None Remove="bin\VS\$(DotNetCoreTfm)\runtimes\win-x86\native\SQLite.Interop.dll" />
   </ItemGroup>
 
   <ItemGroup>
@@ -138,7 +136,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Folder Include="bin\VS\net8.0\runtimes\win-x86\native\" />
+    <Folder Include="bin\VS\$(DotNetCoreTfm)\runtimes\win-x86\native\" />
   </ItemGroup>
 
 </Project>

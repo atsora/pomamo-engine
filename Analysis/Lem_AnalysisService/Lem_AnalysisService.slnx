@@ -188,9 +188,17 @@
     </Project>
   </Folder>
   <Project Path="../Lem_ActivityAnalysis.Console/Lem_ActivityAnalysis.Console.csproj">
+    <BuildDependency Project="../../Plugins/Lemoine.Plugin.CncSummaryByStateSlot2/Lemoine.Plugin.CncSummaryByStateSlot2.csproj" />
+    <BuildDependency Project="../../Plugins/Lemoine.Plugin.IdleTimePerPeriod2/Lemoine.Plugin.IdleTimePerPeriod2.csproj" />
+    <BuildDependency Project="../../Plugins/Lemoine.Plugin.ReasonDefaultManagement/Lemoine.Plugin.ReasonDefaultManagement.csproj" />
     <Platform Project="x64" />
   </Project>
   <Project Path="Lem_AnalysisService.csproj">
+    <BuildDependency Project="../../Plugins/Lemoine.Plugin.IdleTimePerPeriod2/Lemoine.Plugin.IdleTimePerPeriod2.csproj" />
+    <BuildDependency Project="../../Plugins/Lemoine.Plugin.ProductionSwitcher/Lemoine.Plugin.ProductionSwitcher.csproj" />
+    <BuildDependency Project="../../Plugins/Lemoine.Plugin.ReasonDefaultManagement/Lemoine.Plugin.ReasonDefaultManagement.csproj" />
+    <BuildDependency Project="../../Plugins/Lemoine.Plugin.SetupSwitcher/Lemoine.Plugin.SetupSwitcher.csproj" />
+    <BuildDependency Project="../../Plugins/Lemoine.Plugin.ShortPeriodRemoval/Lemoine.Plugin.ShortPeriodRemoval.csproj" />
     <Platform Project="x64" />
   </Project>
 </Solution>

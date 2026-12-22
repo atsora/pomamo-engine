@@ -1,6 +1,5 @@
 {
   "additionalProbingPaths": [
-    "./net6.0/",
     "./pfrdata/plugins_core/"
   ]
 }

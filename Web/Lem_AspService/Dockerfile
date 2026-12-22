@@ -1,12 +1,12 @@
 #Depending on the operating system of the host machines(s) that will build or run the containers, the image specified in the FROM statement may need to be changed.
 #For more information, please see https://aka.ms/containercompat
 
-FROM mcr.microsoft.com/dotnet/core/aspnet:3.0-nanoserver-1903 AS base
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-nanoserver-ltsc2022 AS base
 WORKDIR /app
-EXPOSE 80
-EXPOSE 443
+# Since .NET 8, the default port of the ASP.NET Core images is 8080 (ASPNETCORE_HTTP_PORTS)
+EXPOSE 8080
 
-FROM mcr.microsoft.com/dotnet/core/sdk:3.0-nanoserver-1903 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0-nanoserver-ltsc2022 AS build
 WORKDIR /src
 COPY ["Lem_AspService.csproj", ""]
 RUN dotnet restore "./Lem_AspService.csproj"

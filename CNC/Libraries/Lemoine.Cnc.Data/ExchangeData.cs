@@ -6,7 +6,6 @@
 using System;
 using System.Diagnostics;
 using System.Runtime.Serialization;
-using System.Runtime.Serialization.Formatters.Binary;
 using System.IO;
 using Lemoine.Core.Log;
 using System.Text.Json;
@@ -108,10 +107,6 @@ namespace Lemoine.Cnc.Data
     /// For the command MachineMode, the given value corresponds to the Translation Key or Name
     /// </summary>
     public static readonly string MACHINE_MODE_TRANSLATION_KEY_OR_NAME = "TranslationKeyOrName";
-
-    static readonly string SERIALIZER_KEY = "Cnc.ExchangeData.Serializer";
-    static readonly string SERIALIZER_MESSAGEPACK = "MessagePack";
-    static readonly string SERIALIZER_DEFAULT = SERIALIZER_MESSAGEPACK; // MessagePack / BinaryFormatter
 
     DateTime m_dateTime = DateTime.UtcNow;
     
@@ -672,16 +667,9 @@ namespace Lemoine.Cnc.Data
             info.AddValue ("V", json, valueType);
           }
           catch (Exception ex) {
-            log.Error ($"TryEnqueue: could not serialize {this.Value} in Json => use binary", ex);
+            log.Error ($"GetObjectData: could not serialize {this.Value} in Json => use MessagePack", ex);
             using (MemoryStream stream = new MemoryStream ()) {
-              var serializer = Lemoine.Info.ConfigSet.LoadAndGet (SERIALIZER_KEY, SERIALIZER_DEFAULT);
-              if (serializer.Equals (SERIALIZER_MESSAGEPACK)) {
-                MessagePackSerializer.Serialize (stream, this.Value, ContractlessStandardResolverAllowPrivate.Options);
-              }
-              else {
-                IFormatter formatter = new BinaryFormatter ();
-                formatter.Serialize (stream, this.Value);
-              }
+              MessagePackSerializer.Serialize (stream, this.Value, ContractlessStandardResolverAllowPrivate.Options);
               string hex = BitConverter.ToString (stream.ToArray ());
               info.AddValue ("V", hex, typeof (string));
             }
@@ -735,14 +723,9 @@ namespace Lemoine.Cnc.Data
               }
             }
             catch (Exception ex1) {
-              if (log.IsInfoEnabled) {
-                log.Info ($"ExchangeData: MessagePack deserialize failed with exception => switch to BinaryFormatter", ex1);
-              }
-              BinaryFormatter formatter = new BinaryFormatter ();
-              using (MemoryStream stream =
-                     new MemoryStream (GetBytesFromHexString (info.GetString ("V")))) {
-                this.Value = formatter.Deserialize (stream);
-              }
+              // Probably some data that was serialized with BinaryFormatter, which is not supported any more since .NET 9
+              log.Error ($"ExchangeData: MessagePack deserialization failed for type {valueType} => the value is ignored", ex1);
+              this.Value = null;
             }
           }
         }

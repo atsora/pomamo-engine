@@ -1,13 +1,11 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="Microsoft.NET.Sdk">
-  <Sdk Name="Microsoft.Build.CentralPackageVersions" Version="2.0.1" />
 
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>$(DotNetCoreTfm)</TargetFramework>
     <OutputType>Exe</OutputType>
     <Platforms>x86;x64</Platforms>
     <AssemblyOriginatorKeyFile>..\..\PulseKeyFile.snk</AssemblyOriginatorKeyFile>
-    <EnableUnsafeBinaryFormatterSerialization>true</EnableUnsafeBinaryFormatterSerialization><!-- Temporary work around -->
   </PropertyGroup>
 
   <PropertyGroup>
@@ -57,7 +55,7 @@
     <None Include="bin\$(ProductDir)\$(Configuration)\$(Platform)\$(TargetFramework)\runtimes\linux-x64\native\SQLite.Interop.dll" CopyToPublishDirectory="Always" Link="SQLite.Interop.dll" />
   </ItemGroup>
   <ItemGroup>
-    <None Remove="bin\VS\net8.0\runtimes\win-x86\native\SQLite.Interop.dll" />
+    <None Remove="bin\VS\$(DotNetCoreTfm)\runtimes\win-x86\native\SQLite.Interop.dll" />
   </ItemGroup>
 
   <ItemGroup>
@@ -69,11 +67,11 @@
     <ProjectReference Include="..\..\Libraries\Lemoine.Extensions.Database\Lemoine.Extensions.Database.csproj" AdditionalProperties="Platform=AnyCPU" />
     <ProjectReference Include="..\..\Libraries\Lemoine.Extensions\Lemoine.Extensions.csproj" AdditionalProperties="Platform=AnyCPU" />
     <ProjectReference Include="..\..\Libraries\Lemoine.ModelDAO\Lemoine.ModelDAO.csproj" AdditionalProperties="Platform=AnyCPU" />
-    <ProjectReference Include="..\..\Libraries\Lemoine.ServiceCore\Lemoine.ServiceCore.csproj" AdditionalProperties="TargetFramework=net8.0;Platform=AnyCPU" />
+    <ProjectReference Include="..\..\Libraries\Lemoine.ServiceCore\Lemoine.ServiceCore.csproj" AdditionalProperties="TargetFramework=$(DotNetCoreTfm);Platform=AnyCPU" />
     <ProjectReference Include="..\..\Libraries\Pulse.Business\Pulse.Business.csproj" AdditionalProperties="Platform=AnyCPU" />
     <ProjectReference Include="..\..\Libraries\Pulse.Database\Pulse.Database.csproj" AdditionalProperties="Platform=AnyCPU" />
     <ProjectReference Include="..\..\Libraries\Pulse.Extensions\Pulse.Extensions.csproj" AdditionalProperties="Platform=AnyCPU" />
-    <ProjectReference Include="..\..\Libraries\Pulse.Hosting\Pulse.Hosting.csproj" AdditionalProperties="TargetFramework=net8.0" />
+    <ProjectReference Include="..\..\Libraries\Pulse.Hosting\Pulse.Hosting.csproj" AdditionalProperties="TargetFramework=$(DotNetCoreTfm)" />
     <ProjectReference Include="..\Lemoine.CncDataImport\Lemoine.CncDataImport.csproj" AdditionalProperties="Platform=AnyCPU" />
     <ProjectReference Include="..\Lemoine.Extensions.Cnc\Lemoine.Extensions.Cnc.csproj" AdditionalProperties="Platform=AnyCPU" />
   </ItemGroup>
@@ -90,7 +88,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Folder Include="bin\VS\net8.0\runtimes\win-x86\native\" />
+    <Folder Include="bin\VS\$(DotNetCoreTfm)\runtimes\win-x86\native\" />
   </ItemGroup>
 
 </Project>

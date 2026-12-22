@@ -758,11 +758,10 @@ namespace Lemoine.Plugins.UnitTests
             GetMachineStateTemplate (SETUP_MACHINE_STATE_TEMPLATE_ID));
           var slot = ModelDAOHelper.DAOFactory.ObservationStateSlotDAO.FindAll (machine).Last ();
 
-          RegisterTransientExtensions (machine, 50);
           // Note: the count is taken after the registration and not before, because
           //       AddListener also purges, so listeners left by the previous tests
           //       may have been removed in the meantime
-          var afterRegistration = ObservationStateSlotChangeNotifier.ListenerCount;
+          var afterRegistration = RegisterTransientExtensions (machine, 50);
           Assert.That (afterRegistration, Is.GreaterThanOrEqualTo (50),
             "the extensions did register themselves");
 
@@ -792,18 +791,27 @@ namespace Lemoine.Plugins.UnitTests
     }
 
     /// <summary>
-    /// Register extensions and drop every reference on them.
+    /// Register extensions, count the listeners, then drop every reference on the extensions.
+    ///
+    /// The extensions are referenced until the listeners are counted, else a garbage collection
+    /// during the registration lets AddListener purge some of them before the count
     ///
     /// This must be a separate method, else the local variables may be kept alive
     /// until the end of the calling method in a debug build
     /// </summary>
+    /// <returns>number of listeners once all the extensions are registered</returns>
     [MethodImpl (MethodImplOptions.NoInlining)]
-    void RegisterTransientExtensions (IMonitoredMachine machine, int count)
+    int RegisterTransientExtensions (IMonitoredMachine machine, int count)
     {
+      var extensions = new List<OperationCycleDetectionExtension> (count);
       for (int i = 0; i < count; ++i) {
         var extension = new OperationCycleDetectionExtension ();
         extension.Initialize (machine);
+        extensions.Add (extension);
       }
+      var listenerCount = ObservationStateSlotChangeNotifier.ListenerCount;
+      GC.KeepAlive (extensions);
+      return listenerCount;
     }
 
     [MethodImpl (MethodImplOptions.NoInlining)]

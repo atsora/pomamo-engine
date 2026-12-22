@@ -345,11 +345,6 @@ namespace Lemoine.Analysis
             log.Info ("Run: OperationCanceledException", ex);
             throw;
           }
-          catch (ThreadAbortException ex) {
-            // Try to make the thread abort faster, interrupting all the threads in the thread pool earlier
-            log.Info ("Run: thread abort exception", ex);
-            throw new Lemoine.Threading.AbortException ("ThreadAbortException raised.", ex);
-          }
           catch (Lemoine.Threading.AbortException ex) {
             // Try to make the thread abort faster, interrupting all the threads in the thread pool earlier
             log.Info ("Run: AbortException", ex);

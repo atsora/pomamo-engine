@@ -60,7 +60,6 @@
   </Folder>
   <Folder Name="/Plugins/AdditionalWebServices/">
     <Project Path="../../Plugins/Lemoine.Plugin.MaintenanceAction/Lemoine.Plugin.MaintenanceAction.csproj" />
-    <Project Path="../../Plugins/Lemoine.Plugin.PushTask/Lemoine.Plugin.PushTask.csproj" />
     <Project Path="../Plugins/Lemoine.Plugin.MachiningProcessMilestones/Lemoine.Plugin.MachiningProcessMilestones.fsproj" />
     <Project Path="../Plugins/Lemoine.Plugin.ProductionTracker/Lemoine.Plugin.ProductionTracker.csproj" />
   </Folder>
@@ -205,6 +204,7 @@
     <Project Path="../Libraries/Pulse.Web/Pulse.Web.csproj" />
   </Folder>
   <Project Path="Lem_AspService.csproj">
+    <BuildDependency Project="../../Plugins/Lemoine.Plugin.ReasonDefaultManagement/Lemoine.Plugin.ReasonDefaultManagement.csproj" />
     <BuildDependency Project="../Libraries/Lemoine.WebMiddleware/Lemoine.WebMiddleware.csproj" />
     <Platform Project="x64" />
   </Project>
