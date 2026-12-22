@@ -60,6 +60,10 @@ namespace Lem_AspService
 
       return defaultBuilder
         .ConfigureServiceAppConfiguration (options)
+        // Note: the generic host + ConfigureWebHostDefaults + Startup model is not deprecated in .NET 10,
+        // but the recommended model is now WebApplication (WebApplication.CreateBuilder).
+        // A migration is possible later: Windows service with builder.Services.AddWindowsService ()
+        // and WebApplicationOptions.ContentRootPath (UseWindowsService and UseStartup are not supported there)
         .ConfigureWebHostDefaults (webBuilder =>
         {
           var urls = Lemoine.Info.ConfigSet.LoadAndGet (URLS_KEY, URLS_DEFAULT);

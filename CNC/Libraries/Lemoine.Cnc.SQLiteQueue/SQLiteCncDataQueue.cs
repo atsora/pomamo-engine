@@ -11,7 +11,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Runtime.Serialization;
-using System.Runtime.Serialization.Formatters.Binary;
 
 using Lemoine.Cnc.Data;
 using Lemoine.Collections;
@@ -44,9 +43,6 @@ namespace Lemoine.Cnc.SQLiteQueue
     static readonly string ENQUEUE_ATTEMPT_SLEEP_KEY = "SQLiteQueue.Enqueue.AttemptSleep";
     static readonly TimeSpan ENQUEUE_ATTEMPT_SLEEP_DEFAULT = TimeSpan.FromMilliseconds (100);
 
-    static readonly string SERIALIZER_KEY = "SQLiteQueue.Serializer";
-    static readonly string SERIALIZER_MESSAGEPACK = "MessagePack";
-    static readonly string SERIALIZER_DEFAULT = SERIALIZER_MESSAGEPACK; // MessagePack / BinaryFormatter
 
     readonly string MACHINE_ID_KEY = "MachineId";
     readonly string MACHINE_MODULE_ID_KEY = "MachineModuleId";
@@ -844,17 +840,10 @@ VALUES ({1}, {2}, '{3}', '{4}', '{5}', '{6}', '{7}')",
                   """;
                 }
                 catch (Exception ex) {
-                  log.Error ($"TryEnqueue: could not serialize {data.Value} in Json => try binary instead", ex);
+                  log.Error ($"TryEnqueue: could not serialize {data.Value} in Json => try MessagePack instead", ex);
                   string hex;
                   using (MemoryStream stream = new MemoryStream ()) {
-                    var serializer = Lemoine.Info.ConfigSet.LoadAndGet (SERIALIZER_KEY, SERIALIZER_DEFAULT);
-                    if (serializer.Equals (SERIALIZER_MESSAGEPACK)) {
-                      MessagePackSerializer.Serialize (stream, data.Value, ContractlessStandardResolverAllowPrivate.Options);
-                    }
-                    else {
-                      IFormatter formatter = new BinaryFormatter ();
-                      formatter.Serialize (stream, data.Value);
-                    }
+                    MessagePackSerializer.Serialize (stream, data.Value, ContractlessStandardResolverAllowPrivate.Options);
                     hex = BitConverter.ToString (stream.ToArray ());
                   }
                   if (log.IsDebugEnabled) {
@@ -1086,13 +1075,9 @@ LIMIT {1}",
                   }
                 }
                 catch (Exception ex) {
-                  if (log.IsInfoEnabled) {
-                    log.Info ($"Peek: MessagePack deserialize failed with exception => switch to BinaryFormatter", ex);
-                  }
-                  BinaryFormatter formatter = new BinaryFormatter ();
-                  using (MemoryStream stream = new MemoryStream ((byte[])reader[9])) {
-                    val = formatter.Deserialize (stream);
-                  }
+                  // Probably some data that was serialized with BinaryFormatter, which is not supported any more since .NET 9
+                  log.Error ($"Peek.{machineId}.{machineModuleId}: MessagePack deserialization failed for key={key} at={dateTime} type={valueType} => skip it", ex);
+                  continue;
                 }
               }
             }

@@ -34,7 +34,9 @@ namespace Lemoine.Conversion
       byte[] plainTextBytes = Encoding.UTF8.GetBytes(plainText);
       var password = new PasswordDeriveBytes(passPhrase, null);
       byte[] keyBytes = password.GetBytes(keysize / 8);
-      using (var symmetricKey = new RijndaelManaged())
+      // Aes is Rijndael with a 128-bit block, the default block size of the former RijndaelManaged:
+      // same mode (CBC), padding (PKCS7), key and IV, so the encrypted strings are unchanged
+      using (var symmetricKey = Aes.Create ())
       {
         symmetricKey.Mode = CipherMode.CBC;
         using (ICryptoTransform encryptor = symmetricKey.CreateEncryptor(keyBytes, initVectorBytes))
@@ -64,7 +66,7 @@ namespace Lemoine.Conversion
       byte[] cipherTextBytes = Convert.FromBase64String(cipherText);
       var password = new PasswordDeriveBytes(passPhrase, null);
       byte[] keyBytes = password.GetBytes(keysize / 8);
-      using(var symmetricKey = new RijndaelManaged())
+      using (var symmetricKey = Aes.Create ())
       {
         symmetricKey.Mode = CipherMode.CBC;
         using(ICryptoTransform decryptor = symmetricKey.CreateDecryptor(keyBytes, initVectorBytes))
@@ -72,10 +74,11 @@ namespace Lemoine.Conversion
           using(var memoryStream = new MemoryStream(cipherTextBytes))
           {
             using(var cryptoStream = new CryptoStream(memoryStream, decryptor, CryptoStreamMode.Read))
+            using (var plainTextStream = new MemoryStream ())
             {
-              byte[] plainTextBytes = new byte[cipherTextBytes.Length];
-              int decryptedByteCount = cryptoStream.Read(plainTextBytes, 0, plainTextBytes.Length);
-              return Encoding.UTF8.GetString(plainTextBytes, 0, decryptedByteCount);
+              // Read the stream until its end: since .NET 6, a single Read may return fewer bytes than available
+              cryptoStream.CopyTo (plainTextStream);
+              return Encoding.UTF8.GetString (plainTextStream.ToArray ());
             }
           }
         }

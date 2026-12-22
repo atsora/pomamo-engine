@@ -9,7 +9,6 @@ using System.Linq;
 using Lemoine.Core.Log;
 using NHibernate.Cfg;
 using Lemoine.Extensions.Database;
-using System.Runtime.Serialization.Formatters.Binary;
 using System.IO;
 using System.Reflection;
 using Lemoine.Extensions.Interfaces;
@@ -43,17 +42,10 @@ namespace Lemoine.Database.Persistent
       get { return m_configuration; }
     }
 
-    #region Constructors
     NHibernateConfigManager (params Assembly[] assemblies)
-      : this (CreateInitializeNHibernateConfig (assemblies))
     {
+      m_configuration = CreateInitializeNHibernateConfig (assemblies);
     }
-
-    NHibernateConfigManager (Configuration configuration)
-    {
-      m_configuration = configuration;
-    }
-    #endregion // Constructors
 
     static string GetDefaultConnectionString ()
     {
@@ -75,6 +67,9 @@ namespace Lemoine.Database.Persistent
       configuration.SetProperty ("connection.connection_string", GetDefaultConnectionString ());
       configuration.SetProperty ("dialect",
                                  "NHibernate.Dialect.PostgreSQLPulseDialect, Lemoine.NHibernate");
+      // ii> Proxies: the methods of object are not validated (MemberwiseClone is protected internal since .NET 10)
+      configuration.SetProperty (NHibernate.Cfg.Environment.ProxyFactoryFactoryClass,
+                                 typeof (ProxyFactoryFactory).AssemblyQualifiedName);
       // iii> Context
       configuration.SetProperty ("current_session_context_class",
                                  "async_local");
@@ -146,80 +141,33 @@ namespace Lemoine.Database.Persistent
           .LoadAndGetNHibernateExtensions<Lemoine.Extensions.Database.INHibernateExtension> ();
       }
 
-      // 1. Try to pre-load the configuration to make the process faster
-      var cache = new NHibernateConfigCache (applicationName);
-      var configuration = cache.TryLoad (assemblies, extensions);
-      if (null != configuration) {
-        if (log.IsDebugEnabled) {
-          log.Debug ("Create: return configuration from cache");
-        }
-        return new NHibernateConfigManager (configuration);
+      // Note: there is no cache of the configuration any more (NHibernateConfigCache was removed):
+      // it relied on BinaryFormatter, which is not available any more since .NET 9,
+      // and the configuration (that contains some System.Type) can't be serialized in .NET
+      var nhibernateConfigManager = CreateNoCacheNoExtensions (assemblies);
+      nhibernateConfigManager.AddExtensions (extensions);
+
+      if (log.IsDebugEnabled) {
+        log.Debug ("Create: a new configuration was created");
       }
-      else { // null == configuration
-        var nhibernateConfigManager = CreateNoCacheNoExtensions (assemblies);
-        nhibernateConfigManager.AddExtensions (extensions);
 
-        if (log.IsDebugEnabled) {
-          log.Debug ("Create: a new configuration was created");
-        }
-
-        configuration = nhibernateConfigManager.Configuration;
-        cache.TryStore (configuration, extensions);
-
-        return nhibernateConfigManager;
-      }
+      return nhibernateConfigManager;
     }
 
     /// <summary>
     /// Create a new NHibernate config manager (full capabilities)
     /// </summary>
     /// <param name="extensionsProvider"></param>
-    /// <param name="applicationName"></param>
+    /// <param name="applicationName">not used any more (it was used by the configuration cache)</param>
     /// <param name="assemblies"></param>
     /// <returns></returns>
-    public static async System.Threading.Tasks.Task<NHibernateConfigManager> CreateAsync (IExtensionsProvider extensionsProvider, string applicationName, params Assembly[] assemblies)
+    public static System.Threading.Tasks.Task<NHibernateConfigManager> CreateAsync (IExtensionsProvider extensionsProvider, string applicationName, params Assembly[] assemblies)
     {
       if (log.IsDebugEnabled) {
         log.Debug ("CreateAsync");
       }
 
-      IEnumerable<INHibernateExtension> extensions;
-      if (extensionsProvider is null) {
-        if (log.IsDebugEnabled) {
-          log.Debug ("Create: extensionsProvider is null");
-        }
-        extensions = new List<INHibernateExtension> ();
-      }
-      else {
-        if (log.IsDebugEnabled) {
-          log.Debug ("Create: load and get the NHibernate extensions");
-        }
-        extensions = extensionsProvider
-          .LoadAndGetNHibernateExtensions<Lemoine.Extensions.Database.INHibernateExtension> ();
-      }
-
-      // 1. Try to pre-load the configuration to make the process faster
-      var cache = new NHibernateConfigCache (applicationName);
-      var configuration = await cache.TryLoadAsync (assemblies, extensions);
-      if (null != configuration) {
-        if (log.IsDebugEnabled) {
-          log.Debug ("Create: return configuration from cache");
-        }
-        return new NHibernateConfigManager (configuration);
-      }
-      else { // null == configuration
-        var nhibernateConfigManager = CreateNoCacheNoExtensions (assemblies);
-        nhibernateConfigManager.AddExtensions (extensions);
-
-        if (log.IsDebugEnabled) {
-          log.Debug ("Create: a new configuration was created");
-        }
-
-        configuration = nhibernateConfigManager.Configuration;
-        await cache.TryStoreAsync (configuration, extensions);
-
-        return nhibernateConfigManager;
-      }
+      return System.Threading.Tasks.Task.FromResult (Create (extensionsProvider, applicationName, assemblies));
     }
 
     void AddExtensions (IEnumerable<INHibernateExtension> extensions)

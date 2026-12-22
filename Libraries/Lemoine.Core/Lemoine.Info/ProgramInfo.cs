@@ -134,10 +134,7 @@ namespace Lemoine.Info
     /// </summary>
     public static string AssemblyDirectory {
       get {
-        string codeBase = Assembly.CodeBase;
-        var uri = new UriBuilder(codeBase);
-        string path = Uri.UnescapeDataString(uri.Path);
-        return Path.GetDirectoryName(path);
+        return Path.GetDirectoryName (Assembly.Location);
       }
     }
     

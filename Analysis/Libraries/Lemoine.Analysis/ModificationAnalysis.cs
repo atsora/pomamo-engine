@@ -334,15 +334,6 @@ namespace Lemoine.Analysis
                 log.Debug ($"Run: MakeAnalysis is completed");
               }
             }
-            catch (System.Threading.ThreadAbortException ex) {
-              if (this.TimeoutInterruption) {
-                if (log.IsDebugEnabled) {
-                  log.Debug ("Run: thread abord exception was requested by a time out => rollback excplicitely the transaction", ex);
-                }
-                transaction.Rollback ();
-              }
-              throw;
-            }
             catch (Lemoine.Threading.AbortException ex) {
               if (this.TimeoutInterruption) {
                 if (log.IsDebugEnabled) {
@@ -414,22 +405,6 @@ namespace Lemoine.Analysis
           if (ModelDAOHelper.DAOFactory.IsTransactionActive ()) {
             log.Fatal ("Run: a transaction wass still active when the analysis status was updated");
           }
-        }
-      }
-      catch (System.Threading.ThreadAbortException ex) {
-        ((Modification)m_modification).RestoreStatus (m_analysisStatus, m_statusPriority);
-        if (this.TimeoutInterruption) {
-          if (log.IsInfoEnabled) {
-            log.Info ("Run: thread abort exception because it was requested by a timeout", ex);
-          }
-          return;
-        }
-        else { // !this.TimeoutInterruption
-          if (log.IsErrorEnabled) {
-            log.Error ("Run: thread abort exception although it was not requested by a timeout", ex);
-          }
-          m_exceptionStatus = ex;
-          return;
         }
       }
       catch (Lemoine.Threading.AbortException ex) {

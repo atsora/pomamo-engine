@@ -31,18 +31,6 @@ namespace Lemoine.Info.ConfigReader.TargetSpecific
     /// </summary>
     /// <param name="key"></param>
     /// <returns></returns>
-    protected override object Get (string key)
-    {
-      switch (key) {
-#if NETCOREAPP
-      // See NHibernateConfigCache: the serialization of the configuration does not work in .NET Core
-      case "Database.UseMappingCache":
-      case "Database.StoreMappingCache":
-        return false;
-#endif // NETCOREAPP
-      default:
-        throw new ConfigKeyNotFoundException (key);
-      }
-    }
+    protected override object Get (string key) => throw new ConfigKeyNotFoundException (key);
   }
 }

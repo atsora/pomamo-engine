@@ -1,9 +1,8 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="Microsoft.NET.Sdk">
-  <Sdk Name="Microsoft.Build.CentralPackageVersions" Version="2.0.1" />
 
   <PropertyGroup>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>$(DotNetCoreWindowsTfm)</TargetFramework>
     <OutputType>WinExe</OutputType>
     <Platforms>x64</Platforms>
     <UseWindowsForms>true</UseWindowsForms>
@@ -27,7 +26,7 @@
 
     <!-- Plugin dependencies -->
   <ItemGroup>
-    <PackageReference Include="FSharp.Core" IsImplicitlyDefined="true" />
+    <PackageReference Include="FSharp.Core" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Scripting" />
     <ProjectReference Include="..\..\..\Libraries\Lemoine.DataRepository\Lemoine.DataRepository.csproj" AdditionalProperties="Platform=AnyCPU" />
     <ProjectReference Include="..\..\..\Libraries\Lemoine.FSharp\Lemoine.FSharp.fsproj" AdditionalProperties="Platform=AnyCPU" />
@@ -41,10 +40,6 @@
   </ItemGroup>
   
   <!-- Additional items dependencies -->
-  <ItemGroup>
-    <PackageReference Include="System.Drawing.Common" />
-    <PackageReference Include="System.Resources.Extensions" />
-  </ItemGroup>
 
   <!-- Projet dependencies -->
   <ItemGroup>
@@ -70,11 +65,11 @@
 
   <ItemGroup Condition="'$(Configuration)'=='VS'">
     <!-- include plugins .dll files for tests (instead of ProjectReference) - projects must be compiled in sln -->
-    <None Include="..\configurators\ConfiguratorPlugins\bin\$(Configuration)\net8.0-windows\ConfiguratorPlugins.dll" Visible="true" CopyToOutputDirectory="Always" CopyToPublishDirectory="Never" />
-    <None Include="..\configurators\ConfiguratorAlarms\bin\$(Configuration)\net8.0-windows\ConfiguratorAlarms.dll" Visible="true" CopyToOutputDirectory="Always" CopyToPublishDirectory="Never" />
-    <None Include="..\wizards\WizardCreateMachine\bin\$(Configuration)\net8.0-windows\WizardCreateMachine.dll" Visible="true" CopyToOutputDirectory="Always" CopyToPublishDirectory="Never" />
-    <None Include="..\wizards\WizardMonitorMachine\bin\$(Configuration)\net8.0-windows\WizardMonitorMachine.dll" Visible="true" CopyToOutputDirectory="Always" CopyToPublishDirectory="Never" />
-    <None Include="..\wizards\WizardCreateStampingConfig\bin\$(Configuration)\net8.0-windows\WizardCreateStampingConfig.dll" Visible="true" CopyToOutputDirectory="Always" CopyToPublishDirectory="Never" />
+    <None Include="..\configurators\ConfiguratorPlugins\bin\$(Configuration)\$(DotNetCoreWindowsTfm)\ConfiguratorPlugins.dll" Visible="true" CopyToOutputDirectory="Always" CopyToPublishDirectory="Never" />
+    <None Include="..\configurators\ConfiguratorAlarms\bin\$(Configuration)\$(DotNetCoreWindowsTfm)\ConfiguratorAlarms.dll" Visible="true" CopyToOutputDirectory="Always" CopyToPublishDirectory="Never" />
+    <None Include="..\wizards\WizardCreateMachine\bin\$(Configuration)\$(DotNetCoreWindowsTfm)\WizardCreateMachine.dll" Visible="true" CopyToOutputDirectory="Always" CopyToPublishDirectory="Never" />
+    <None Include="..\wizards\WizardMonitorMachine\bin\$(Configuration)\$(DotNetCoreWindowsTfm)\WizardMonitorMachine.dll" Visible="true" CopyToOutputDirectory="Always" CopyToPublishDirectory="Never" />
+    <None Include="..\wizards\WizardCreateStampingConfig\bin\$(Configuration)\$(DotNetCoreWindowsTfm)\WizardCreateStampingConfig.dll" Visible="true" CopyToOutputDirectory="Always" CopyToPublishDirectory="Never" />
   </ItemGroup>
 
 </Project>

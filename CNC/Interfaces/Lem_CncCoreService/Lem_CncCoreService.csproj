@@ -1,33 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="Microsoft.NET.Sdk.Web">
-  <Sdk Name="Microsoft.Build.CentralPackageVersions" Version="2.0.1" />
 
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>$(DotNetCoreTfm)</TargetFramework>
     <OutputType>Exe</OutputType>
     <Platforms>x86;x64</Platforms>
     <AssemblyOriginatorKeyFile>..\..\..\PulseKeyFile.snk</AssemblyOriginatorKeyFile>
     <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
     <Nullable>enable</Nullable>
-    <EnableUnsafeBinaryFormatterSerialization>true</EnableUnsafeBinaryFormatterSerialization>
   </PropertyGroup>
 
   <!-- Because of log4net --><!-- TODO: check it is still required -->
-  <ItemGroup>
-    <PackageReference Include="System.Diagnostics.Debug" VersionOverride="4.3.0" />
-    <PackageReference Include="System.IO.FileSystem" VersionOverride="4.3.0" />
-    <PackageReference Include="System.Net.NameResolution" VersionOverride="4.3.0" />
-    <PackageReference Include="System.Runtime.Extensions" VersionOverride="4.3.0" />
-    <PackageReference Include="System.Runtime.InteropServices" VersionOverride="4.3.0" />
-    <PackageReference Include="System.Threading" VersionOverride="4.3.0" />
-  </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Systemd" />
-    <PackageReference Include="Microsoft.Extensions.Logging" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <!-- System.Text.Json: provided by the Microsoft.AspNetCore.App shared framework (Web SDK),
          and still brought transitively by the netstandard2.0 libraries that genuinely need it -->
     <!--indirect dependency for Lemoine.Cnc.Serial -->
@@ -40,7 +27,6 @@
     <PackageReference Include="FluentFTP" />
     <PackageReference Include="FSharp.Core" />
     <PackageReference Include="JmesPath.Net" />
-    <PackageReference Include="Microsoft.CSharp" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Scripting" />
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <PackageReference Include="MQTTnet" />
@@ -50,7 +36,6 @@
     <PackageReference Include="SSH.NET" />
     <PackageReference Include="System.IO.Ports" /><!--indirect dependency for Lemoine.Cnc.Serial -->
     <PackageReference Include="System.Data.SQLite.Core" /> <!-- indirect dependency for Lemoine.Cnc.SQLiteQueue -->
-    <PackageReference Include="System.Net.Primitives" />
     <ProjectReference Include="..\..\..\Libraries\Lemoine.FSharp\Lemoine.FSharp.fsproj" AdditionalProperties="Platform=AnyCPU" />
     <ProjectReference Include="..\..\..\Alert\Lemoine.Extensions.Alert\Lemoine.Extensions.Alert.csproj" AdditionalProperties="Platform=AnyCPU" />
     <ProjectReference Include="..\..\..\Analysis\Lemoine.Extensions.Analysis\Lemoine.Extensions.Analysis.csproj" AdditionalProperties="Platform=AnyCPU" />
@@ -74,7 +59,7 @@
     <None Include="bin\$(ProductDir)\$(Configuration)\$(PlatformTarget)\$(TargetFramework)\runtimes\linux-x64\native\SQLite.Interop.dll" CopyToPublishDirectory="Always" Link="SQLite.Interop.dll" />
   </ItemGroup>  
   <ItemGroup>
-    <None Remove="bin\VS\net8.0\runtimes\win-x86\native\SQLite.Interop.dll" />
+    <None Remove="bin\VS\$(DotNetCoreTfm)\runtimes\win-x86\native\SQLite.Interop.dll" />
   </ItemGroup>
   
   <ItemGroup>
@@ -85,7 +70,7 @@
     <ProjectReference Include="..\..\..\Libraries\Lemoine.Extensions\Lemoine.Extensions.csproj" AdditionalProperties="Platform=AnyCPU" />
     <ProjectReference Include="..\..\..\Libraries\Lemoine.Hosting\Lemoine.Hosting.csproj" AdditionalProperties="Platform=AnyCPU" />
     <ProjectReference Include="..\..\..\Libraries\Lemoine.ModelDAO\Lemoine.ModelDAO.csproj" AdditionalProperties="Platform=AnyCPU" />
-    <ProjectReference Include="..\..\..\Libraries\Lemoine.ServiceCore\Lemoine.ServiceCore.csproj" AdditionalProperties="TargetFramework=net8.0;Platform=AnyCPU" />
+    <ProjectReference Include="..\..\..\Libraries\Lemoine.ServiceCore\Lemoine.ServiceCore.csproj" AdditionalProperties="TargetFramework=$(DotNetCoreTfm);Platform=AnyCPU" />
     <ProjectReference Include="..\..\..\Libraries\Lemoine.Core.Extensions\Lemoine.Core.Extensions.csproj" AdditionalProperties="Platform=AnyCPU" />
     <ProjectReference Include="..\..\..\Libraries\Pulse.Database\Pulse.Database.csproj" />
     <ProjectReference Include="..\..\..\Libraries\Pulse.Extensions\Pulse.Extensions.csproj" AdditionalProperties="Platform=AnyCPU" />
@@ -106,7 +91,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Folder Include="bin\VS\net8.0\runtimes\win-x86\native\" />
+    <Folder Include="bin\VS\$(DotNetCoreTfm)\runtimes\win-x86\native\" />
   </ItemGroup>
 
 </Project>

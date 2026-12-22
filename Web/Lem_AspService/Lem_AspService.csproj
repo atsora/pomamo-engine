@@ -1,9 +1,8 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="Microsoft.NET.Sdk.Web">
-  <Sdk Name="Microsoft.Build.CentralPackageVersions" Version="2.0.1" />
 
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>$(DotNetCoreTfm)</TargetFramework>
     <AssemblyOriginatorKeyFile>..\..\PulseKeyFileV2.snk</AssemblyOriginatorKeyFile>
     <OutputType>Exe</OutputType>
     <Platforms>x64</Platforms>
@@ -14,26 +13,16 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
-  <ItemGroup> <!-- Because of log4net -->
-    <PackageReference Include="System.Diagnostics.Debug" VersionOverride="4.3.0" />
-    <PackageReference Include="System.IO.FileSystem" VersionOverride="4.3.0" />
-    <PackageReference Include="System.Net.NameResolution" VersionOverride="4.3.0" />
-    <PackageReference Include="System.Runtime.Extensions" VersionOverride="4.3.1" />
-    <PackageReference Include="System.Runtime.InteropServices" VersionOverride="4.3.0" />
-    <PackageReference Include="System.Threading" VersionOverride="4.3.0" />
-  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
-    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Systemd" />
-    <PackageReference Include="Microsoft.Extensions.Logging" />
     <!--PackageReference Include="Microsoft.VisualStudio.Azure.Containers.Tools.Targets" Version="1.9.5" /-->
   </ItemGroup>
 
   <ItemGroup> <!-- Plugin dependencies -->
-    <PackageReference Include="FSharp.Core" IsImplicitlyDefined="true" />
+    <PackageReference Include="FSharp.Core" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Scripting" />
     <PackageReference Include="System.Data.Odbc" />
     <ProjectReference Include="..\..\Libraries\Lemoine.FSharp\Lemoine.FSharp.fsproj" />
@@ -54,7 +43,7 @@
     <ProjectReference Include="..\..\Libraries\Lemoine.Extensions.Database\Lemoine.Extensions.Database.csproj" />
     <ProjectReference Include="..\..\Libraries\Lemoine.Extensions\Lemoine.Extensions.csproj" />
     <ProjectReference Include="..\..\Libraries\Lemoine.ModelDAO\Lemoine.ModelDAO.csproj" />
-    <ProjectReference Include="..\..\Libraries\Lemoine.ServiceCore\Lemoine.ServiceCore.csproj" AdditionalProperties="TargetFramework=net8.0;Platform=AnyCPU" />
+    <ProjectReference Include="..\..\Libraries\Lemoine.ServiceCore\Lemoine.ServiceCore.csproj" AdditionalProperties="TargetFramework=$(DotNetCoreTfm);Platform=AnyCPU" />
     <ProjectReference Include="..\..\Libraries\Pulse.Database\Pulse.Database.csproj" />
     <ProjectReference Include="..\..\Libraries\Pulse.Extensions\Pulse.Extensions.csproj" />
     <ProjectReference Include="..\..\Libraries\Pulse.Hosting\Pulse.Hosting.csproj" />
@@ -69,13 +58,13 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(Configuration)'=='VS'">  <!-- include plugins .dll files for tests (instead of ProjectReference) - projects must be compiled in sln -->
-    <None Include="..\..\Plugins\Lemoine.Plugin.ReasonDefaultManagement\bin\$(Configuration)\net8.0\Lemoine.Plugin.ReasonDefaultManagement.dll" Visible="true" CopyToOutputDirectory="Always" CopyToPublishDirectory="Never" />
-    <None Include="..\..\Plugins\Lemoine.Plugin.ReasonDefaultManagement\bin\$(Configuration)\net8.0\Lemoine.Plugin.ReasonDefaultManagement.deps.json" Visible="true" CopyToOutputDirectory="Always" CopyToPublishDirectory="Never" />
+    <None Include="..\..\Plugins\Lemoine.Plugin.ReasonDefaultManagement\bin\$(Configuration)\$(DotNetCoreTfm)\Lemoine.Plugin.ReasonDefaultManagement.dll" Visible="true" CopyToOutputDirectory="Always" CopyToPublishDirectory="Never" />
+    <None Include="..\..\Plugins\Lemoine.Plugin.ReasonDefaultManagement\bin\$(Configuration)\$(DotNetCoreTfm)\Lemoine.Plugin.ReasonDefaultManagement.deps.json" Visible="true" CopyToOutputDirectory="Always" CopyToPublishDirectory="Never" />
   </ItemGroup>
 
   <ItemGroup>
-    <None Remove="..\..\Plugins\Lemoine.Plugin.ReasonDefaultManagement\bin\VS\net8.0\Lemoine.Plugin.ReasonDefaultManagement.deps.json" />
-    <None Remove="..\..\Plugins\Lemoine.Plugin.ReasonDefaultManagement\bin\VS\net8.0\Lemoine.Plugin.ReasonDefaultManagement.dll" />
+    <None Remove="..\..\Plugins\Lemoine.Plugin.ReasonDefaultManagement\bin\VS\$(DotNetCoreTfm)\Lemoine.Plugin.ReasonDefaultManagement.deps.json" />
+    <None Remove="..\..\Plugins\Lemoine.Plugin.ReasonDefaultManagement\bin\VS\$(DotNetCoreTfm)\Lemoine.Plugin.ReasonDefaultManagement.dll" />
   </ItemGroup>
 
   <ItemGroup>
