@@ -1,6 +1,5 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="Microsoft.NET.Sdk">
-  <Sdk Name="Microsoft.Build.CentralPackageVersions" Version="2.0.1" />
 
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
@@ -64,11 +63,11 @@
   </ItemGroup>
   
   <ItemGroup Condition="'$(Configuration)'=='VS'">   <!-- include plugins .dll files for tests (instead of ProjectReference) - projects must be compiled in sln -->
-    <None Include="..\..\Plugins\Lemoine.Plugin.IdleTimePerPeriod2\bin\nd\$(Configuration)\net8.0\Lemoine.Plugin.IdleTimePerPeriod2.dll" Visible="true" CopyToOutputDirectory="Always" CopyToPublishDirectory="Never" />
-    <None Include="..\..\Plugins\Lemoine.Plugin.ProductionSwitcher\bin\nd\$(Configuration)\net8.0\Lemoine.Plugin.ProductionSwitcher.dll" Visible="true" CopyToOutputDirectory="Always" CopyToPublishDirectory="Never" />
-    <None Include="..\..\Plugins\Lemoine.Plugin.ReasonDefaultManagement\bin\nd\$(Configuration)\net8.0\Lemoine.Plugin.ReasonDefaultManagement.dll" Visible="true" CopyToOutputDirectory="Always" CopyToPublishDirectory="Never" />
-    <None Include="..\..\Plugins\Lemoine.Plugin.SetupSwitcher\bin\nd\$(Configuration)\net8.0\Lemoine.Plugin.SetupSwitcher.dll" Visible="true" CopyToOutputDirectory="Always" CopyToPublishDirectory="Never" />
-    <None Include="..\..\Plugins\Lemoine.Plugin.ShortPeriodRemoval\bin\nd\$(Configuration)\net8.0\Lemoine.Plugin.ShortPeriodRemoval.dll" Visible="true" CopyToOutputDirectory="Always" CopyToPublishDirectory="Never" />
+    <None Include="..\..\Plugins\Lemoine.Plugin.IdleTimePerPeriod2\bin\$(ProductDir)\$(Configuration)\net8.0\Lemoine.Plugin.IdleTimePerPeriod2.dll" Visible="true" CopyToOutputDirectory="Always" CopyToPublishDirectory="Never" />
+    <None Include="..\..\Plugins\Lemoine.Plugin.ProductionSwitcher\bin\$(ProductDir)\$(Configuration)\net8.0\Lemoine.Plugin.ProductionSwitcher.dll" Visible="true" CopyToOutputDirectory="Always" CopyToPublishDirectory="Never" />
+    <None Include="..\..\Plugins\Lemoine.Plugin.ReasonDefaultManagement\bin\$(ProductDir)\$(Configuration)\net8.0\Lemoine.Plugin.ReasonDefaultManagement.dll" Visible="true" CopyToOutputDirectory="Always" CopyToPublishDirectory="Never" />
+    <None Include="..\..\Plugins\Lemoine.Plugin.SetupSwitcher\bin\$(ProductDir)\$(Configuration)\net8.0\Lemoine.Plugin.SetupSwitcher.dll" Visible="true" CopyToOutputDirectory="Always" CopyToPublishDirectory="Never" />
+    <None Include="..\..\Plugins\Lemoine.Plugin.ShortPeriodRemoval\bin\$(ProductDir)\$(Configuration)\net8.0\Lemoine.Plugin.ShortPeriodRemoval.dll" Visible="true" CopyToOutputDirectory="Always" CopyToPublishDirectory="Never" />
   </ItemGroup>
 
   <ItemGroup>

@@ -8,12 +8,8 @@
     <Platform Name="x86" />
   </Configurations>
   <Folder Name="/Controls/">
-    <Project Path="../../../Controls/Lemoine.BaseControls/Lemoine.BaseControls.csproj">
-      <BuildType Solution="VS|Any CPU" Project="Debug" />
-    </Project>
-    <Project Path="../../../Controls/Lemoine.DataControls/Lemoine.DataControls.csproj">
-      <BuildType Solution="VS|Any CPU" Project="Debug" />
-    </Project>
+    <Project Path="../../../Controls/Lemoine.BaseControls/Lemoine.BaseControls.csproj" />
+    <Project Path="../../../Controls/Lemoine.DataControls/Lemoine.DataControls.csproj" />
   </Folder>
   <Folder Name="/Extensions/" />
   <Folder Name="/Libraries/">
@@ -34,17 +30,18 @@
   <Project Path="../../../Libraries/Lemoine.Extensions.Database/Lemoine.Extensions.Database.csproj" />
   <Project Path="../../../Libraries/Lemoine.Extensions/Lemoine.Extensions.csproj" />
   <Project Path="../../../Web/Lemoine.Extensions.Web/Lemoine.Extensions.Web.csproj" />
+  <Project Path="../configurators/ConfiguratorAlarms/ConfiguratorAlarms.csproj" />
   <Project Path="../configurators/ConfiguratorPlugins/ConfiguratorPlugins.csproj" />
-  <Project Path="../library/Lemoine.Settings.csproj">
-    <BuildType Solution="VS|Any CPU" Project="Debug" />
-  </Project>
-  <Project Path="../wizards/WizardCreateMachine/WizardCreateMachine.csproj">
-    <BuildType Solution="VS|Any CPU" Project="Debug" />
-  </Project>
-  <Project Path="../wizards/WizardMonitorMachine/WizardMonitorMachine.csproj">
-    <BuildType Solution="VS|Any CPU" Project="Debug" />
-  </Project>
+  <Project Path="../library/Lemoine.Settings.csproj" />
+  <Project Path="../wizards/WizardCreateMachine/WizardCreateMachine.csproj" />
+  <Project Path="../wizards/WizardCreateStampingConfig/WizardCreateStampingConfig.csproj" />
+  <Project Path="../wizards/WizardMonitorMachine/WizardMonitorMachine.csproj" />
   <Project Path="Lem_Settings.csproj">
+    <BuildDependency Project="../configurators/ConfiguratorAlarms/ConfiguratorAlarms.csproj" />
+    <BuildDependency Project="../configurators/ConfiguratorPlugins/ConfiguratorPlugins.csproj" />
+    <BuildDependency Project="../wizards/WizardCreateMachine/WizardCreateMachine.csproj" />
+    <BuildDependency Project="../wizards/WizardCreateStampingConfig/WizardCreateStampingConfig.csproj" />
+    <BuildDependency Project="../wizards/WizardMonitorMachine/WizardMonitorMachine.csproj" />
     <Platform Project="x64" />
   </Project>
 </Solution>
