@@ -2,7 +2,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>net48;$(DotNetCoreWindowsTfm)</TargetFrameworks>
+    <TargetFramework>$(DotNetCoreWindowsTfm)</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyOriginatorKeyFile>..\..\PulseKeyFileV2.snk</AssemblyOriginatorKeyFile>
     <GenerateResourceUsePreserializedResources>true</GenerateResourceUsePreserializedResources>
@@ -15,7 +15,6 @@
     </Reference>
     <PackageReference Include="Iesi.Collections" />
     <PackageReference Include="NPOI" />
-    <PackageReference Include="System.Resources.Extensions" />
   </ItemGroup>
 
   <ItemGroup>
