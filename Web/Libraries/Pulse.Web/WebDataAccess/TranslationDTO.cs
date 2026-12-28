@@ -8,7 +8,7 @@ using Lemoine.Core.Log;
 namespace Pulse.Web.WebDataAccess
 {
   /// <summary>
-  /// DTO for TranslationDTO.
+  /// Translation of a key in a locale
   /// </summary>
   public class TranslationDTO
   {
@@ -18,12 +18,12 @@ namespace Pulse.Web.WebDataAccess
     public string Locale { get; set; }
     
     /// <summary>
-    /// Key
+    /// Translation key
     /// </summary>
     public string TranslationKey { get; set; }
 
     /// <summary>
-    /// Value
+    /// Translated text
     /// </summary>
     public string TranslationValue { get; set; }
   }

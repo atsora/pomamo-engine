@@ -32,7 +32,7 @@ namespace Pulse.Web.Scrap
   /// <summary>
   /// Request DTO
   /// </summary>
-  [Api ("Request DTO for ReasonSave service")]
+  [Api ("Request DTO for ScrapSave service")]
   [ApiResponse (HttpStatusCode.InternalServerError, "Oops, something broke")]
   [Route ("/ScrapSave/Post", "POST", Summary = "Service to save a scrap report", Notes = "To use with ?MachineId")]
   [Route ("/ScrapSave/Post/{MachineId}", "POST", Summary = "Service to save a scrap report", Notes = "")]

@@ -23,7 +23,7 @@ namespace Pulse.Web.CommonResponseDTO
   public class FieldDTO
   {
     /// <summary>
-    /// Id of machine
+    /// Id of the field
     /// </summary>
     public int Id { get; set; }
     

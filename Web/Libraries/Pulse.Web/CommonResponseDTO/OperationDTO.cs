@@ -23,12 +23,12 @@ namespace Pulse.Web.CommonResponseDTO
   public class OperationDTO
   {
     /// <summary>
-    /// Id of machine
+    /// Id of the operation
     /// </summary>
     public int Id { get; set; }
     
     /// <summary>
-    /// Display of machine
+    /// Display of the operation
     /// </summary>
     public string Display { get; set; }
     
@@ -43,7 +43,7 @@ namespace Pulse.Web.CommonResponseDTO
     public int? MachiningDuration { get; set; }
     
     /// <summary>
-    /// Unloading+Loading duration in seconds. Now available in all the services
+    /// Unloading+Loading duration in seconds. Not available in all the services
     /// </summary>
     public int? UnloadingLoadingDuration { get; set; }
   }

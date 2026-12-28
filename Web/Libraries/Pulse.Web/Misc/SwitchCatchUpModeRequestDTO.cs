@@ -22,12 +22,12 @@ namespace Pulse.Web.Misc
   /// </summary>
   [Api ("Request DTO for /Misc/SwitchCatchUpMode")]
   [ApiResponse (HttpStatusCode.InternalServerError, "Oops, something broke")]
-  [Route ("/Misc/SwitchCatchUpMode/", "GET", Summary = "", Notes = "")]
+  [Route ("/Misc/SwitchCatchUpMode/", "GET", Summary = "Activate or deactivate the catch-up mode of the analysis on the machines", Notes = "To use with ?Active=")]
   [AllowAnonymous]
   public class SwitchCatchUpModeRequestDTO : IReturn<OkDTO>
   {
     /// <summary>
-    /// Id
+    /// Activate (true) or deactivate (false) the catch-up mode
     /// </summary>
     [ApiMember (Name = "Active", Description = "", ParameterType = "path", DataType = "int", IsRequired = true)]
     public bool Active { get; set; } = true;

@@ -24,12 +24,12 @@ namespace Lemoine.Web.I18N
   public class CatalogRequestDTO : IReturn<CatalogResponseDTO>
   {
     /// <summary>
-    /// Config key
+    /// Translation key
     /// </summary>
     public string Key { get; set; }
 
     /// <summary>
-    /// Default value
+    /// Text to return if there is no translation for the key
     /// </summary>
     public string Default { get; set; }
   }

@@ -38,6 +38,11 @@ namespace Lemoine.WebMiddleware.OpenApi
     /// </summary>
     public const string CULTURE_PARAMETER = "culture";
 
+    /// <summary>
+    /// Name of the security scheme: the JWT access token
+    /// </summary>
+    public const string BEARER_SCHEME = "bearer";
+
     static readonly string[] BODY_METHODS = { "POST", "PUT", "PATCH" };
 
     readonly IEnumerable<Type> m_contracts;
@@ -97,9 +102,22 @@ namespace Lemoine.WebMiddleware.OpenApi
               Schema = new OpenApiSchema { Type = JsonSchemaType.String },
             },
           },
+          SecuritySchemes = new Dictionary<string, IOpenApiSecurityScheme> {
+            [BEARER_SCHEME] = new OpenApiSecurityScheme {
+              Type = SecuritySchemeType.Http,
+              Scheme = "bearer",
+              BearerFormat = "JWT",
+              Description = "AccessToken returned by /User/Permissions, /User/ValidateAuthenticationCode or /User/RenewToken. "
+                + "By default it is optional: it is required only if the configuration key Authentication.Required of the web service is true (default: false). "
+                + "The services that never require it have an empty security, the ones that always require it have only this scheme. "
+                + "If the access is refused, an ErrorDTO with the status AuthorizationError is returned, with the HTTP status 200",
+            },
+          },
         },
         Tags = new HashSet<OpenApiTag> (),
       };
+      // Policy "default" of the web service: the token is required or not, according to the configuration
+      document.Security = new List<OpenApiSecurityRequirement> { new OpenApiSecurityRequirement (), CreateBearerRequirement (document) };
       var schemaBuilder = new OpenApiSchemaBuilder (document);
 
       var routes = m_contracts
@@ -205,8 +223,26 @@ namespace Lemoine.WebMiddleware.OpenApi
       }
       operation.Parameters.Add (new OpenApiParameterReference (CULTURE_PARAMETER, document));
 
-      AddResponses (operation, schemaBuilder, contract);
+      SetSecurity (operation, document, contract);
+      AddResponses (operation, schemaBuilder, contract, handler);
       return operation;
+    }
+
+    static OpenApiSecurityRequirement CreateBearerRequirement (OpenApiDocument document) =>
+      new OpenApiSecurityRequirement { [new OpenApiSecuritySchemeReference (BEARER_SCHEME, document)] = new List<string> () };
+
+    /// <summary>
+    /// Security of an operation, with the same rules as <see cref="ContractRouteInitializerExtensions.AddContract"/>:
+    /// <see cref="AllowAnonymousAttribute"/> first, then <see cref="AuthorizeAttribute"/>, else the one of the document
+    /// </summary>
+    static void SetSecurity (OpenApiOperation operation, OpenApiDocument document, Type contract)
+    {
+      if (contract.GetCustomAttribute<AllowAnonymousAttribute> () is not null) {
+        operation.Security = new List<OpenApiSecurityRequirement> ();
+      }
+      else if (contract.GetCustomAttributes<AuthorizeAttribute> ().Any ()) {
+        operation.Security = new List<OpenApiSecurityRequirement> { CreateBearerRequirement (document) };
+      }
     }
 
     /// <summary>
@@ -219,7 +255,7 @@ namespace Lemoine.WebMiddleware.OpenApi
       var apiBody = contract.GetCustomAttribute<ApiBodyAttribute> ();
       if (apiBody is not null) {
         IOpenApiSchema schema = apiBody.Type is null
-          ? CreateNonJsonBodySchema (apiBody.ContentType)
+          ? CreateNonJsonBodySchema (schemaBuilder, contract, apiBody.ContentType)
           : schemaBuilder.GetSchema (apiBody.Type, OpenApiSchemaContext.RequestBody);
         return new OpenApiRequestBody {
           Required = apiBody.IsRequired,
@@ -251,18 +287,29 @@ namespace Lemoine.WebMiddleware.OpenApi
       };
     }
 
-    static IOpenApiSchema CreateNonJsonBodySchema (string contentType)
+    static IOpenApiSchema CreateNonJsonBodySchema (OpenApiSchemaBuilder schemaBuilder, Type contract, string contentType)
     {
       if (contentType.StartsWith ("text/", StringComparison.InvariantCultureIgnoreCase)) {
         return new OpenApiSchema { Type = JsonSchemaType.String };
       }
       if (contentType.Equals ("multipart/form-data", StringComparison.InvariantCultureIgnoreCase)) {
-        return new OpenApiSchema {
+        var formSchema = new OpenApiSchema {
           Type = JsonSchemaType.Object,
           Properties = new Dictionary<string, IOpenApiSchema> {
-            ["file"] = new OpenApiSchema { Type = JsonSchemaType.String, ContentMediaType = "application/octet-stream", Description = "File" },
+            ["file"] = new OpenApiSchema { ContentMediaType = "application/octet-stream", Description = "File: the first file of the form, whatever its field name is" },
           },
+          Required = new HashSet<string> { "file" },
         };
+        // The other fields of the form are the properties of the request DTO whose ParameterType is form
+        foreach (var property in OpenApiSchemaBuilder.GetSerializedProperties (contract)
+          .Where (p => string.Equals (p.GetCustomAttribute<ApiMemberAttribute> ()?.ParameterType, "form", StringComparison.InvariantCultureIgnoreCase))) {
+          var fieldSchema = schemaBuilder.GetSchema (property.PropertyType, OpenApiSchemaContext.Parameter);
+          if (fieldSchema is OpenApiSchema inlineSchema) {
+            inlineSchema.Description = OpenApiSchemaBuilder.GetDescription (property);
+          }
+          formSchema.Properties[property.Name] = fieldSchema;
+        }
+        return formSchema;
       }
       // Binary content (OpenAPI 3.1: no schema type, a content media type)
       return new OpenApiSchema { ContentMediaType = contentType };
@@ -300,13 +347,15 @@ namespace Lemoine.WebMiddleware.OpenApi
       return parameter;
     }
 
-    static void AddResponses (OpenApiOperation operation, OpenApiSchemaBuilder schemaBuilder, Type contract)
+    static void AddResponses (OpenApiOperation operation, OpenApiSchemaBuilder schemaBuilder, Type contract, Type? handler)
     {
       // The legacy services (namespace Lemoine.DTO) return their own ErrorDTO, of the same namespace as the request DTO
       var errorType = (contract.Namespace is null ? null : contract.Assembly.GetType ($"{contract.Namespace}.ErrorDTO", false))
         ?? typeof (ErrorDTO);
       var errorSchema = schemaBuilder.GetSchema (errorType, OpenApiSchemaContext.Response);
       var responseType = GetResponseType (contract);
+      var isBinary = typeof (IEnumerable<byte[]>).IsAssignableFrom (responseType)
+        && typeof (IResponseContentTypeSupport).IsAssignableFrom (handler);
       IOpenApiSchema okSchema = responseType is null
         ? new OpenApiSchema ()
         : new OpenApiSchema {
@@ -315,7 +364,13 @@ namespace Lemoine.WebMiddleware.OpenApi
             errorSchema,
           },
         };
-      operation.Responses!["200"] = new OpenApiResponse {
+      operation.Responses!["200"] = isBinary ? new OpenApiResponse {
+        Description = "Binary content, with its own content type, or an ErrorDTO in case of error",
+        Content = new Dictionary<string, IOpenApiMediaType> {
+          ["*/*"] = new OpenApiMediaType { Schema = new OpenApiSchema { ContentMediaType = "application/octet-stream" } },
+          ["application/json"] = new OpenApiMediaType { Schema = errorSchema },
+        },
+      } : new OpenApiResponse {
         Description = responseType is null
           ? "Response, whose type is not declared by IReturn<T>, or an ErrorDTO"
           : $"{responseType.Name}, or an ErrorDTO in case of error",

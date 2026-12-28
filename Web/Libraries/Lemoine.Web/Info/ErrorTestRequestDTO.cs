@@ -38,7 +38,7 @@ namespace Lemoine.Web.Info
     public string Status { get; set; }
 
     /// <summary>
-    /// Details of the erorr DTO
+    /// Details of the error DTO
     /// </summary>
     public string Details { get; set; }
   }

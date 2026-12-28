@@ -21,17 +21,17 @@ namespace Pulse.Web.WebDataAccess
   /// </summary>
   [Api("Request DTO for Translation/Find service")]
   [ApiResponse(HttpStatusCode.InternalServerError, "Oops, something broke")]
-  [Route("/Translation/Find/", "GET", Summary = "Deprecated TranslationDAO.Find", Notes = "To use with ?Locale=&Key=")]
-  [Route("/Translation/Find/{Locale}/{Key}", "GET", Summary = "Deprecated TranslationDAO.Find", Notes = "")]
-  [Route("/Data/Translation/Find/", "GET", Summary = "TranslationDAO.Find", Notes = "To use with ?Locale=&Key=")]
-  [Route("/Data/Translation/Find/{Locale}/{Key}", "GET", Summary = "TranslationDAO.Find", Notes = "")]
+  [Route("/Translation/Find/", "GET", Summary = "Deprecated. Get a translation that is stored in the database", Notes = "To use with ?Locale=&Key=")]
+  [Route("/Translation/Find/{Locale}/{Key}", "GET", Summary = "Deprecated. Get a translation that is stored in the database", Notes = "")]
+  [Route("/Data/Translation/Find/", "GET", Summary = "Get a translation that is stored in the database", Notes = "To use with ?Locale=&Key=")]
+  [Route("/Data/Translation/Find/{Locale}/{Key}", "GET", Summary = "Get a translation that is stored in the database", Notes = "")]
   [AllowAnonymous]
   public class TranslationFind : IReturn<TranslationDTO>
   {
     /// <summary>
     /// Locale of requested Translation
     /// </summary>
-    [ApiMember(Name = "Locale", Description = "Locale", ParameterType = "path", DataType = "string", IsRequired = true)]
+    [ApiMember(Name = "Locale", Description = "Locale, for example fr", ParameterType = "path", DataType = "string", IsRequired = true)]
     public string Locale { get; set; }
 
     /// <summary>

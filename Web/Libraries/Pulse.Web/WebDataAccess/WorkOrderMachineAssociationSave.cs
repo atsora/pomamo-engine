@@ -18,8 +18,8 @@ namespace Pulse.Web.WebDataAccess
   /// </summary>
   [Api("Request DTO for WorkOrderMachineAssociation/Save service")]
   [ApiResponse(HttpStatusCode.InternalServerError, "Oops, something broke")]
-  [Route("/WorkOrderMachineAssociation/Save/", "GET", Summary = "Deprecated WorkOrderMachineAssociation.MakePersistent", Notes = "To use with ?MachineId=&Range=&WorkOrderId=&ResetTask=&RevisionId=")]
-  [Route("/Data/WorkOrderMachineAssociation/Save/", "GET", Summary = "WorkOrderMachineAssociation.MakePersistent", Notes = "To use with ?MachineId=&Range=&WorkOrderId=&ResetTask=&RevisionId=")]
+  [Route("/WorkOrderMachineAssociation/Save/", "GET", Summary = "Deprecated. Associate a work order to a machine on a period", Notes = "To use with ?MachineId=&Range=&WorkOrderId=&ResetManufacturingOrder=&RevisionId=")]
+  [Route("/Data/WorkOrderMachineAssociation/Save/", "GET", Summary = "Associate a work order to a machine on a period", Notes = "To use with ?MachineId=&Range=&WorkOrderId=&ResetManufacturingOrder=&RevisionId=")]
   public class WorkOrderMachineAssociationSave : IReturn<SaveModificationResponseDTO>
   {
     /// <summary>
@@ -35,13 +35,13 @@ namespace Pulse.Web.WebDataAccess
     public string Range { get; set; }
     
     /// <summary>
-    /// WorkOrder ID
+    /// Work order ID
     /// </summary>
     [ApiMember(Name="WorkOrderId", Description="", ParameterType="path", DataType="int", IsRequired=false)]
     public int? WorkOrderId { get; set; }
     
     /// <summary>
-    /// WorkOrder details
+    /// Reset the manufacturing order too. It is considered as soon as the parameter is set, whatever its value is
     /// </summary>
     [ApiMember(Name="ResetManufacturingOrder", Description="", ParameterType="path", DataType="bool", IsRequired=false)]
     public bool? ResetManufacturingOrder { get; set; }

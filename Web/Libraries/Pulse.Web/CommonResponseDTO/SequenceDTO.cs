@@ -47,7 +47,7 @@ namespace Pulse.Web.CommonResponseDTO
     }
     
     /// <summary>
-    /// Id of machine
+    /// Id of the sequence
     /// </summary>
     public int Id { get; set; }
     
@@ -57,7 +57,7 @@ namespace Pulse.Web.CommonResponseDTO
     public int Order { get; set; }
     
     /// <summary>
-    /// Display of machine
+    /// Display of the sequence
     /// </summary>
     public string Display { get; set; }
     

@@ -53,12 +53,12 @@ namespace Pulse.Web.Scrap
     public int TotalCount { get; set; }
 
     /// <summary>
-    /// Number of parts that were validated
+    /// Number of valid parts (ok)
     /// </summary>
     public int ValidCount { get; set; }
 
     /// <summary>
-    /// Number of parts that are made of the set-up
+    /// Number of parts that are parts of the set-up process and must be qualified, for example with metrology tools
     /// </summary>
     public int SetupCount { get; set; }
 

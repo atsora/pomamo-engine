@@ -19,12 +19,12 @@ namespace Pulse.Web.CommonResponseDTO
   public class ManufacturingOrderDTO
   {
     /// <summary>
-    /// Id of machine
+    /// Id of the manufacturing order
     /// </summary>
     public int Id { get; set; }
 
     /// <summary>
-    /// Display of machine
+    /// Display of the manufacturing order
     /// </summary>
     public string Display { get; set; }
   }

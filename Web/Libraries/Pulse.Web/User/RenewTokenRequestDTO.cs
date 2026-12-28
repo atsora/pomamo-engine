@@ -23,7 +23,7 @@ namespace Pulse.Web.User
   /// </summary>
   [Api ("Request DTO for /User/RenewToken service")]
   [ApiResponse (HttpStatusCode.InternalServerError, "Oops, something broke")]
-  [Route ("/User/RenewToken/", "POST", Summary = "", Notes = "")]
+  [Route ("/User/RenewToken/", "POST", Summary = "Renew the access token of a user from a refresh token", Notes = "The refresh token is revoked and a new one is returned with the new access token")]
   [AllowAnonymous]
   public class RenewTokenRequestDTO : IReturn<UserPermissionsResponseDTO>
   {
@@ -35,12 +35,12 @@ namespace Pulse.Web.User
   public class RenewTokenPostDto
   {
     /// <summary>
-    /// Login (optional)
+    /// Login of the user the refresh token belongs to (required)
     /// </summary>
     public string Login { get; set; } = "";
 
     /// <summary>
-    /// Refresh token
+    /// Refresh token previously returned by /User/Permissions, /User/ValidateAuthenticationCode or /User/RenewToken
     /// </summary>
     public string RefreshToken { get; set; }
   }

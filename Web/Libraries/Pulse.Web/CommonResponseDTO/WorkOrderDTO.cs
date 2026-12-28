@@ -22,12 +22,12 @@ namespace Pulse.Web.CommonResponseDTO
   public class WorkOrderDTO
   {
     /// <summary>
-    /// Id of machine
+    /// Id of the work order
     /// </summary>
     public int Id { get; set; }
 
     /// <summary>
-    /// Display of machine
+    /// Display of the work order
     /// </summary>
     public string Display { get; set; }
 

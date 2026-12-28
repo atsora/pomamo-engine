@@ -52,7 +52,7 @@ namespace Pulse.Web.CommonResponseDTO
     public int Id { get; set; }
     
     /// <summary>
-    /// Display of machine
+    /// Display of the machine module
     /// </summary>
     public string Display { get; set; }
     

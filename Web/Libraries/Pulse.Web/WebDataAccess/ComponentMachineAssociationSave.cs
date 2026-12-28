@@ -22,7 +22,7 @@ namespace Pulse.Web.WebDataAccess
   /// </summary>
   [Api ("Request DTO for ComponentMachineAssociation/Save service")]
   [ApiResponse (HttpStatusCode.InternalServerError, "Oops, something broke")]
-  [Route ("/Data/ComponentMachineAssociation/Save/", "GET", Summary = "ComponentMachineAssociation.MakePersistent", Notes = "To use with ?MachineId=&Range=&ComponentId=&RevisionId=")]
+  [Route ("/Data/ComponentMachineAssociation/Save/", "GET", Summary = "Associate a component to a machine on a period", Notes = "To use with ?MachineId=&Range=&ComponentId=&RevisionId=")]
   public class ComponentMachineAssociationSave: IReturn<SaveModificationResponseDTO>
   {
     /// <summary>
@@ -38,7 +38,7 @@ namespace Pulse.Web.WebDataAccess
     public string Range { get; set; }
 
     /// <summary>
-    /// Component ID
+    /// Component ID. Not set: reset the component
     /// </summary>
     [ApiMember (Name = "ComponentId", Description = "", ParameterType = "path", DataType = "int", IsRequired = false)]
     public int? ComponentId { get; set; }

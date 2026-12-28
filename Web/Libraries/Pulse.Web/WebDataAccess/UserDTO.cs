@@ -18,17 +18,17 @@ namespace Pulse.Web.WebDataAccess
     public int Id { get; set; }
     
     /// <summary>
-    /// Name
+    /// User name (usually first name and last name)
     /// </summary>
     public string Name { get; set; }
 
     /// <summary>
-    /// Code
+    /// User code (used for example as an id in other systems)
     /// </summary>
     public string Code { get; set; }
     
     /// <summary>
-    /// Login
+    /// User login (used to log in)
     /// </summary>
     public string Login { get; set; }
 

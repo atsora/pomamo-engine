@@ -19,7 +19,7 @@ namespace Pulse.Web.WebDataAccess
   /// </summary>
   [Api("Request DTO for ManufacturingOrderMachineAssociation/Save service")]
   [ApiResponse(HttpStatusCode.InternalServerError, "Oops, something broke")]
-  [Route("/Data/ManufacturingOrderMachineAssociation/Save/", "GET", Summary = "ManufacturingOrderMachineAssociation.MakePersistent", Notes = "To use with ?MachineId=&Range=&TaskId=&ResetTask=&RevisionId=")]
+  [Route("/Data/ManufacturingOrderMachineAssociation/Save/", "GET", Summary = "Associate a manufacturing order to a machine on a period", Notes = "To use with ?MachineId=&Range=&ManufacturingOrderId=&RevisionId=")]
   public class ManufacturingOrderMachineAssociationSave : IReturn<SaveModificationResponseDTO>
   {
     /// <summary>
@@ -35,7 +35,7 @@ namespace Pulse.Web.WebDataAccess
     public string Range { get; set; }
     
     /// <summary>
-    /// Task ID
+    /// Manufacturing order ID. Not set: reset the manufacturing order
     /// </summary>
     [ApiMember(Name="ManufacturingOrderId", Description="", ParameterType="path", DataType="int", IsRequired=false)]
     public int? ManufacturingOrderId { get; set; }

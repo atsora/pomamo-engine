@@ -40,12 +40,12 @@ namespace Pulse.Web.Reason
     public string ClassificationId { get; set; }
 
     /// <summary>
-    /// Additional data
+    /// Additional data that can be associated to a classification ID (see the extension points)
     /// </summary>
     public IDictionary<string, object> Data { get; set; }
 
     /// <summary>
-    /// Text
+    /// Text to display
     /// </summary>
     public string Display { get; set; }
 
@@ -60,7 +60,7 @@ namespace Pulse.Web.Reason
     public string Description { get; set; }
 
     /// <summary>
-    /// Color
+    /// Color of the associated reason or object (for the graphical interface)
     /// </summary>
     public string Color { get; set; }
 

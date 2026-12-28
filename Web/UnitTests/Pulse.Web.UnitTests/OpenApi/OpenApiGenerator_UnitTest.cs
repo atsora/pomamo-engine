@@ -167,6 +167,49 @@ namespace Pulse.Web.UnitTests.OpenApi
       public override Task<object> PostAsync (TestGenericPostDTO postDto) => Task.FromResult<object> (postDto);
     }
 
+    /// <summary>
+    /// Request that never requires a token, with a binary response
+    /// </summary>
+    [Route ("/Security/Anonymous", "GET", Summary = "Anonymous")]
+    [AllowAnonymous]
+    public class TestAnonymousRequestDTO : IReturn<ICollection<byte[]>>
+    {
+    }
+
+    /// <summary>
+    /// Handler of <see cref="TestAnonymousRequestDTO"/>
+    /// </summary>
+    public class TestBinaryService : IHandler, IResponseContentTypeSupport
+    {
+      /// <summary>Content type</summary>
+      public string GetResponseContentType () => "image/png";
+      /// <summary>GET</summary>
+      public Task<object> Get (TestAnonymousRequestDTO request) => Task.FromResult<object> (Array.Empty<byte> ());
+    }
+
+    /// <summary>
+    /// Request that always requires a token
+    /// </summary>
+    [Route ("/Security/Authorize", "GET", Summary = "Authorize")]
+    [Authorize]
+    public class TestAuthorizeRequestDTO : IReturn<TestNodeDTO>
+    {
+    }
+
+    /// <summary>
+    /// Request whose body is a form
+    /// </summary>
+    [Route ("/Security/Form", "POST", Summary = "Form")]
+    [ApiBody ("multipart/form-data")]
+    public class TestFormRequestDTO : IReturn<TestNodeDTO>
+    {
+      /// <summary>Field of the form</summary>
+      [ApiMember (Name = "NodeId", Description = "Node id", ParameterType = "form", DataType = "int", IsRequired = false)]
+      public int? NodeId { get; set; }
+      /// <summary>Query parameter only</summary>
+      public string? Name { get; set; }
+    }
+
     static readonly Type[] TEST_CONTRACTS = { typeof (TestGetRequestDTO), typeof (TestPostRequestDTO), typeof (TestBodyRequestDTO),
       typeof (TestApiBodyRequestDTO), typeof (TestRawBodyRequestDTO), typeof (TestGenericPostRequestDTO) };
 
@@ -313,6 +356,35 @@ namespace Pulse.Web.UnitTests.OpenApi
       Assert.Multiple (() => {
         Assert.That (genericPost.RequestBody.Description, Does.Contain (nameof (TestGenericPostDTO)));
         Assert.That (genericSchema, Is.InstanceOf<OpenApiSchemaReference> ());
+      });
+    }
+
+    /// <summary>
+    /// The security of the operations (AllowAnonymous, Authorize, default policy), the fields of a form, a binary response
+    /// </summary>
+    [Test]
+    public async Task TestSecurityFormBinaryAsync ()
+    {
+      var document = new OpenApiGenerator (new[] { typeof (TestAnonymousRequestDTO), typeof (TestAuthorizeRequestDTO), typeof (TestFormRequestDTO) },
+        new Dictionary<Type, Type> {
+          [typeof (TestAnonymousRequestDTO)] = typeof (TestBinaryService),
+          [typeof (TestFormRequestDTO)] = typeof (TestBodyService),
+        }).Generate ("Test", "1.0");
+      // Checked in the serialized document, where an empty security must be kept
+      var json = System.Text.Json.Nodes.JsonNode.Parse (await OpenApiGenerator.ToJsonAsync (document))!;
+      var paths = json["paths"]!;
+      var anonymous = paths["/Security/Anonymous"]!["get"]!;
+      var form = paths["/Security/Form"]!["post"]!;
+      var fields = form["requestBody"]!["content"]!["multipart/form-data"]!["schema"]!["properties"]!.AsObject ();
+      Assert.Multiple (() => {
+        Assert.That (json["components"]!["securitySchemes"]!["bearer"]!["scheme"]!.ToString (), Is.EqualTo ("bearer"));
+        Assert.That (json["security"]!.ToJsonString (), Is.EqualTo ("[{},{\"bearer\":[]}]"));
+        Assert.That (anonymous["security"]?.ToJsonString (), Is.EqualTo ("[]"));
+        Assert.That (paths["/Security/Authorize"]!["get"]!["security"]?.ToJsonString (), Is.EqualTo ("[{\"bearer\":[]}]"));
+        Assert.That (form["security"], Is.Null);
+        Assert.That (fields.Select (x => x.Key), Is.EqualTo (new[] { "file", "NodeId" }));
+        Assert.That (fields["NodeId"]!["description"]!.ToString (), Is.EqualTo ("Node id"));
+        Assert.That (anonymous["responses"]!["200"]!["content"]!.AsObject ().Select (x => x.Key), Is.EqualTo (new[] { "*/*", "application/json" }));
       });
     }
 

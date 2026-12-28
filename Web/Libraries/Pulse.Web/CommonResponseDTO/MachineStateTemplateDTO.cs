@@ -21,7 +21,7 @@ namespace Pulse.Web.CommonResponseDTO
   public class MachineStateTemplateDTO
   {
     /// <summary>
-    /// Id of machine
+    /// Id of the machine state template
     /// </summary>
     public int Id { get; set; }
     

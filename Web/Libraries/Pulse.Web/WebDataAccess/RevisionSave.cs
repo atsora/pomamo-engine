@@ -27,7 +27,7 @@ namespace Pulse.Web.WebDataAccess
   public class RevisionSave : IReturn<SaveResponseDTO>
   {
     /// <summary>
-    /// Application
+    /// Name of the application that makes the change
     /// </summary>
     [ApiMember(Name = "Application", Description = "", ParameterType = "path", DataType = "string", IsRequired = false)]
     public string Application { get; set; }
@@ -39,7 +39,7 @@ namespace Pulse.Web.WebDataAccess
     public string IPAddress { get; set; }
 
     /// <summary>
-    /// Comment
+    /// Comment on the revision
     /// </summary>
     [ApiMember(Name = "Comment", Description = "", ParameterType = "path", DataType = "string", IsRequired = false)]
     public string Comment { get; set; }

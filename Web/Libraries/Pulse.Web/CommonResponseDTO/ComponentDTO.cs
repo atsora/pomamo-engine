@@ -23,12 +23,12 @@ namespace Pulse.Web.CommonResponseDTO
   public class ComponentDTO
   {
     /// <summary>
-    /// Id of machine
+    /// Id of the component
     /// </summary>
     public int Id { get; set; }
     
     /// <summary>
-    /// Display of machine
+    /// Display of the component
     /// </summary>
     public string Display { get; set; }
     

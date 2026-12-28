@@ -47,7 +47,7 @@ namespace Pulse.Web.Scrap
     public int ValidCount { get; set; }
 
     /// <summary>
-    /// Number of parts of the set-up
+    /// Number of parts that are parts of the set-up process and must be qualified, for example with metrology tools
     /// </summary>
     public int SetupCount { get; set; }
 

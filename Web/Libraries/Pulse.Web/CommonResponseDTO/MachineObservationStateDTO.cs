@@ -24,7 +24,7 @@ namespace Pulse.Web.CommonResponseDTO
   public class MachineObservationStateDTO
   {
     /// <summary>
-    /// Id of machine
+    /// Id of the machine observation state
     /// </summary>
     public int Id { get; set; }
     

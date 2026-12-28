@@ -28,7 +28,7 @@ namespace Pulse.Web.Scrap
   }
 
   /// <summary>
-  /// Post request DTO for ReasonSave
+  /// Post request DTO for ScrapSave
   /// </summary>
   public class ScrapSavePostDTO : PostDTO
   {
@@ -43,7 +43,7 @@ namespace Pulse.Web.Scrap
     [DefaultValue (0)]
     public int ValidCount { get; set; } = 0;
 
-    [ApiMember (Name = "SetupCount", Description = "Number of set-up parts", ParameterType = "post", DataType = "int", IsRequired = false)]
+    [ApiMember (Name = "SetupCount", Description = "Number of parts that are parts of the set-up process and must be qualified, for example with metrology tools", ParameterType = "post", DataType = "int", IsRequired = false)]
     [DefaultValue (0)]
     public int SetupCount { get; set; } = 0;
 

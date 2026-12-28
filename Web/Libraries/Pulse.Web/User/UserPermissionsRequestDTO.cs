@@ -34,12 +34,12 @@ namespace Pulse.Web.User
   public class UserPermissionsPostDto
   {
     /// <summary>
-    /// Login
+    /// User login
     /// </summary>
     public string Login { get; set; }
 
     /// <summary>
-    /// Password
+    /// User password
     /// </summary>
     public string Password { get; set; }
   }

@@ -19,7 +19,7 @@ namespace Lemoine.Web.I18N
   public class CatalogResponseDTO
   {
     /// <summary>
-    /// Config value
+    /// Translated text
     /// </summary>
     public string Value { get; set; }
   }

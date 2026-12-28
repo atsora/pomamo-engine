@@ -24,7 +24,7 @@ namespace Pulse.Web.User
   /// </summary>
   [Api ("Request DTO for /User/ValidateAuthenticationCode service")]
   [ApiResponse (HttpStatusCode.InternalServerError, "Oops, something broke")]
-  [Route ("/User/ValidateAuthenticationCode/", "POST", Summary = "", Notes = "")]
+  [Route ("/User/ValidateAuthenticationCode/", "POST", Summary = "Log in a user from the authorization code of an external identity provider (OAuth2)", Notes = "Second step of the OAuth2 authorization code flow: the web service exchanges the code for a token with the identity provider, and returns the permissions and the tokens of the matching user")]
   [AllowAnonymous]
   public class ValidateAuthenticationCodeRequestDTO : IReturn<UserPermissionsResponseDTO>
   {
@@ -36,7 +36,7 @@ namespace Pulse.Web.User
   public class ValidateAuthenticationCodePostDTO
   {
     /// <summary>
-    /// Kind of authentication to use
+    /// Kind of authentication to use: name of the authentication plugin, for example FordAdfs
     /// </summary>
     public string AuthenticationKind { get; set; }
 
@@ -47,12 +47,12 @@ namespace Pulse.Web.User
     public string AuthenticationName { get; set; } = "";
 
     /// <summary>
-    /// Code
+    /// Authorization code that the identity provider returned to the web application after the login of the user (OAuth2 authorization code, not a JWT)
     /// </summary>
     public string Code { get; set; }
 
     /// <summary>
-    /// State if required
+    /// OAuth2 state that was returned with the code, if the identity provider requires it
     /// </summary>
     [DefaultValue ("")]
     public string State { get; set; } = "";

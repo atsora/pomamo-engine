@@ -22,8 +22,8 @@ namespace Pulse.Web.WebDataAccess
   /// </summary>
   [Api("Request DTO for MachineStateTemplateMachineAssociation/Save service. By default the process is synchronous")]
   [ApiResponse(HttpStatusCode.InternalServerError, "Oops, something broke")]
-  [Route("/MachineStateTemplateMachineAssociation/Save/", "GET", Summary = "Deprecated MachineStateTemplateMachineAssociation.MakePersistent", Notes = "To use with ?MachineId=&Range=&MachineStateTemplateId=&UserId=&ShiftId=&Force=&RevisionId=")]
-  [Route("/Data/MachineStateTemplateMachineAssociation/Save/", "GET", Summary = "MachineStateTemplateMachineAssociation.MakePersistent", Notes = "To use with ?MachineId=&Range=&MachineStateTemplateId=&UserId=&ShiftId=&Force=&RevisionId=")]
+  [Route("/MachineStateTemplateMachineAssociation/Save/", "GET", Summary = "Deprecated. Associate a machine state template to a machine on a period", Notes = "To use with ?MachineId=&Range=&MachineStateTemplateId=&UserId=&ShiftId=&Force=&RevisionId=")]
+  [Route("/Data/MachineStateTemplateMachineAssociation/Save/", "GET", Summary = "Associate a machine state template to a machine on a period", Notes = "To use with ?MachineId=&Range=&MachineStateTemplateId=&UserId=&ShiftId=&Force=&RevisionId=")]
   public class MachineStateTemplateMachineAssociationSave : IReturn<SaveModificationResponseDTO>
   {
     /// <summary>
@@ -39,7 +39,7 @@ namespace Pulse.Web.WebDataAccess
     public string Range { get; set; }
     
     /// <summary>
-    /// MachineStateTemplate ID
+    /// Machine state template ID
     /// </summary>
     [ApiMember(Name="MachineStateTemplateId", Description="", ParameterType="path", DataType="int", IsRequired=true)]
     public int MachineStateTemplateId { get; set; }
@@ -57,7 +57,7 @@ namespace Pulse.Web.WebDataAccess
     public int? ShiftId { get; set; }
     
     /// <summary>
-    /// Force
+    /// Force re-building the machine state templates. Default is false
     /// </summary>
     [ApiMember(Name="Force", Description="", ParameterType="path", DataType="boolean", IsRequired=false)]
     public bool? Force { get; set; }

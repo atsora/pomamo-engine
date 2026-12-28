@@ -16,9 +16,9 @@ using Pulse.Web.CommonResponseDTO;
 namespace Pulse.Web.Scrap
 {
   /// <summary>
-  /// Reponse DTO for ReasonSave service
+  /// Response DTO for ScrapSave service
   /// </summary>
-  [Api ("ReasonSave Response DTO")]
+  [Api ("ScrapSave Response DTO")]
   public class ScrapSaveResponseDTO
   {
     /// <summary>

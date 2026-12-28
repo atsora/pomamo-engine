@@ -14,7 +14,7 @@ namespace Pulse.Web.WebDataAccess
   /// </summary>
   [Api ("Request DTO for OperationMachineAssociation/Save service")]
   [ApiResponse (HttpStatusCode.InternalServerError, "Oops, something broke")]
-  [Route ("/Data/OperationMachineAssociation/Save/", "GET", Summary = "OperationMachineAssociation.MakePersistent", Notes = "To use with ?MachineId=&Range=&OperationId=&RevisionId=")]
+  [Route ("/Data/OperationMachineAssociation/Save/", "GET", Summary = "Associate an operation to a machine on a period", Notes = "To use with ?MachineId=&Range=&OperationId=&RevisionId=")]
   public class OperationMachineAssociationSave : IReturn<SaveModificationResponseDTO>
   {
     /// <summary>

@@ -24,7 +24,7 @@ using System.Threading.Tasks;
 namespace Pulse.Web.Scrap
 {
   /// <summary>
-  /// ReasonSave Service.
+  /// ScrapSave Service.
   /// </summary>
   public class ScrapSaveService
     : GenericSaveService<ScrapSaveRequestDTO>

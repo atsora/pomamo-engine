@@ -32,21 +32,20 @@ namespace Pulse.Web.User
   /// <summary>
   /// POST Dto for /User/ChangePassword
   /// </summary>
-
   public class UserChangePasswordPostDto
   {
     /// <summary>
-    /// Login if not set in the URL
+    /// Login (if not set in the URL)
     /// </summary>
     public string Login { get; set; }
 
     /// <summary>
-    /// Old password
+    /// Old password to change
     /// </summary>
     public string OldPassword { get; set; }
 
     /// <summary>
-    /// New passowrd
+    /// New password
     /// </summary>
     public string NewPassword { get; set; }
   }
