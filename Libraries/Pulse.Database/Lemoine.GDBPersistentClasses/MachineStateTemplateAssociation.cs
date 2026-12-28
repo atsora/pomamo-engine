@@ -9,6 +9,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Xml.Serialization;
 
+using Lemoine.Collections;
 using Lemoine.Database.Persistent;
 using Lemoine.Model;
 using Lemoine.ModelDAO;
@@ -462,6 +463,12 @@ namespace Lemoine.GDBPersistentClasses
         .FindLaterMainAssociations (this.Machine, mainModificationId, range);
       var restrictedRange = range;
       foreach (var laterAssociation in laterAssociations) {
+        if (IsDuplicateOrPotentialDuplicate (laterAssociation)) {
+          if (log.IsDebugEnabled) {
+            log.Debug ($"RestrictBeforeLaterAssociations: skip the later association {laterAssociation.Id} that is or may be a duplicate");
+          }
+          continue;
+        }
         if (Bound.Compare<DateTime> (laterAssociation.Begin, restrictedRange.Lower) <= 0) {
           if (log.IsDebugEnabled) {
             log.Debug ($"RestrictBeforeLaterAssociations: the later association {laterAssociation.Id} covers the start of {range} => empty");
@@ -476,6 +483,88 @@ namespace Lemoine.GDBPersistentClasses
         log.Debug ($"RestrictBeforeLaterAssociations: {range} restricted to {restrictedRange} because of a later association");
       }
       return restrictedRange;
+    }
+
+    /// <summary>
+    /// Check if a later association is a duplicate, or if it may become a duplicate of the root of this modification
+    /// once it is processed, because it only differs by a later start.
+    ///
+    /// Nothing is applied for a duplicate, so it must not restrict the range of this modification.
+    /// If a potential duplicate finally isn't one, it is applied afterwards, when it is processed
+    /// </summary>
+    bool IsDuplicateOrPotentialDuplicate (IMachineStateTemplateAssociation laterAssociation)
+    {
+      if (AnalysisStatus.Duplicate == laterAssociation.AnalysisStatus) {
+        return true;
+      }
+      if ((AnalysisStatus.New != laterAssociation.AnalysisStatus) || !DuplicateModification.IsActive ()) {
+        return false;
+      }
+
+      IModification root = this;
+      while (null != root.Parent) {
+        root = root.Parent;
+      }
+      return (root is MachineStateTemplateAssociation rootAssociation)
+        && (laterAssociation is MachineStateTemplateAssociation later)
+        && later.HasDynamicTime ()
+        && later.HasSameParameters (rootAssociation)
+        && (Bound.Compare<DateTime> (rootAssociation.Begin, later.Begin) <= 0);
+    }
+
+    /// <summary>
+    /// Get a modification that is already being processed and that is equivalent to this root modification with a dynamic time
+    /// </summary>
+    /// <returns>null if there is none</returns>
+    MachineStateTemplateAssociation FindEquivalentBeingProcessed ()
+    {
+      if (!HasDynamicTime () || !this.Begin.HasValue || !DuplicateModification.IsActive ()) {
+        return null;
+      }
+
+      return DuplicateModification.FindBeingProcessed (this)
+        .FirstOrDefault (x => HasSameParameters (x)
+          && !IsOverwrittenBeforeThis (x)
+          && DuplicateModification.AreDynamicTimesEquivalent (this.Machine, this.DynamicStart, GetEffectiveDynamicEnd (),
+            x.DynamicTimeRange, this.DynamicTimeRange));
+    }
+
+    /// <summary>
+    /// Dynamic end, considering the one of the machine state template if the association has no end
+    /// </summary>
+    string GetEffectiveDynamicEnd ()
+      => (!this.End.HasValue && string.IsNullOrEmpty (this.DynamicEnd))
+      ? this.MachineStateTemplate.DynamicEnd
+      : this.DynamicEnd;
+
+    bool HasDynamicTime ()
+      => !string.IsNullOrEmpty (this.DynamicStart) || !string.IsNullOrEmpty (GetEffectiveDynamicEnd ());
+
+    /// <summary>
+    /// Are all the parameters the same, except the start?
+    /// </summary>
+    bool HasSameParameters (MachineStateTemplateAssociation other)
+      => DuplicateModification.AreCommonParametersEqual (this, other)
+      && (this.MachineStateTemplate?.Id == other.MachineStateTemplate?.Id)
+      && DuplicateModification.AreTextsEqual (this.DynamicStart, other.DynamicStart)
+      && DuplicateModification.AreTextsEqual (GetEffectiveDynamicEnd (), other.GetEffectiveDynamicEnd ())
+      && (this.NextMachineStateTemplate?.Id == other.NextMachineStateTemplate?.Id)
+      && (this.Shift?.Id == other.Shift?.Id)
+      && ((this.User as IDataWithId)?.Id == (other.User as IDataWithId)?.Id)
+      && (this.Force == other.Force);
+
+    /// <summary>
+    /// Check if another modification, that was created between the other modification and this one,
+    /// replaced the machine state template of the other modification.
+    /// In that case, this modification must be processed to restore it
+    /// </summary>
+    bool IsOverwrittenBeforeThis (MachineStateTemplateAssociation other)
+    {
+      var range = new UtcDateTimeRange (other.Begin, this.Range.Upper);
+      return DuplicateModification
+        .FindBetween<MachineStateTemplateAssociation> (this.Machine, other.Id, this.Id, range).Any ()
+        || DuplicateModification
+        .FindBetween<MachineObservationStateAssociation> (this.Machine, other.Id, this.Id, range).Any ();
     }
 
     /// <summary>
@@ -513,6 +602,18 @@ namespace Lemoine.GDBPersistentClasses
         this.Dynamic = $"{this.DynamicStart},{this.MachineStateTemplate.DynamicEnd}";
         if (log.IsDebugEnabled) {
           log.Debug ($"MakeAnalysis: no dynamic end in the association => consider {this.Dynamic} from the machine state template {this.MachineStateTemplate.Id}");
+        }
+      }
+
+      if ((AnalysisStatus.New == this.AnalysisStatus) && (null == this.Parent)) {
+        var equivalentModification = FindEquivalentBeingProcessed ();
+        if (null != equivalentModification) {
+          if (log.IsInfoEnabled) {
+            log.Info ($"MakeAnalysis: modification id={this.Id} is a duplicate of {equivalentModification.Id} that is being processed");
+          }
+          AddAnalysisLog (LogLevel.INFO, $"Duplicate of the modification {equivalentModification.Id} that is being processed");
+          MarkAsDuplicate ();
+          return;
         }
       }
 

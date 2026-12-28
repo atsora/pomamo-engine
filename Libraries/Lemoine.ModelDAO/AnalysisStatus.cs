@@ -116,6 +116,13 @@ namespace Lemoine.Model
     /// Cancelled because of a database timeout error
     /// </summary>
     DatabaseTimeoutCanceled = 21,
+    /// <summary>
+    /// The modification is done, but nothing was applied because an equivalent modification
+    /// was already being processed (for example with the same dynamic end)
+    ///
+    /// Once set, it is considered the same way as Done
+    /// </summary>
+    Duplicate = 22,
   };
 
   /// <summary>
@@ -187,6 +194,7 @@ namespace Lemoine.Model
     {
       return analysisStatus.Equals (AnalysisStatus.Done)
         || analysisStatus.Equals (AnalysisStatus.DonePurge)
+        || analysisStatus.Equals (AnalysisStatus.Duplicate)
         || analysisStatus.Equals (AnalysisStatus.NotApplicable)
         || analysisStatus.Equals (AnalysisStatus.AncestorNotApplicable);
       ;
@@ -285,6 +293,9 @@ namespace Lemoine.Model
         break;
       case AnalysisStatus.DatabaseTimeoutCanceled:
         message = "canceled because of a database time out";
+        break;
+      case AnalysisStatus.Duplicate:
+        message = "modification done: an equivalent modification was already being processed";
         break;
       }
 

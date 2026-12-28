@@ -80,6 +80,18 @@ namespace Lemoine.Plugin.SwitchByDetectedCyclesProduction
       return m_applicablePrefix + m_suffix;
     }
 
+    /// <summary>
+    /// <see cref="IDynamicTimeExtension"/>
+    ///
+    /// Same answer as the dynamic time that is selected
+    /// </summary>
+    /// <param name="range1"></param>
+    /// <param name="range2"></param>
+    /// <returns></returns>
+    public DynamicTimeEquivalence AreEquivalent (UtcDateTimeRange range1, UtcDateTimeRange range2)
+      => Lemoine.Business.DynamicTimes.DynamicTime
+      .AreEquivalent (GetApplicableName (), this.Machine, range1, range2);
+
     public TimeSpan GetCacheTimeout (IDynamicTimeResponse data)
     {
       return CacheTimeOut.NoCache.GetTimeSpan ();

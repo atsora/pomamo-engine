@@ -219,6 +219,23 @@ namespace Lemoine.Plugin.NextSpecificMachineMode
       return (null != nextFact);
     }
 
+    /// <summary>
+    /// <see cref="IDynamicTimeExtension"/>
+    ///
+    /// The maximum duration and the start-up phase are relative to the start:
+    /// in that case, compare only the known results
+    /// </summary>
+    /// <param name="range1"></param>
+    /// <param name="range2"></param>
+    /// <returns></returns>
+    public DynamicTimeEquivalence AreEquivalent (UtcDateTimeRange range1, UtcDateTimeRange range2)
+    {
+      if ((null == m_configuration) || m_configuration.MaxDuration.HasValue || m_startUpMachineModes.Any ()) {
+        return Lemoine.Business.DynamicTimes.DynamicTime.AreEquivalentByResult (this, range1, range2);
+      }
+      return Lemoine.Business.DynamicTimes.DynamicTime.AreEquivalentByHint (this, range1, range2);
+    }
+
     public TimeSpan GetCacheTimeout (IDynamicTimeResponse data)
     {
       if (data.Final.HasValue || data.NoData) {

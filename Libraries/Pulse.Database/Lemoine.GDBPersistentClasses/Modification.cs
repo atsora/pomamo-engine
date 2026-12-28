@@ -838,6 +838,7 @@ namespace Lemoine.GDBPersistentClasses
       case AnalysisStatus.ParentInError:
       case AnalysisStatus.ChildInError:
       case AnalysisStatus.DatabaseTimeoutCanceled:
+      case AnalysisStatus.Duplicate:
         return true;
       default:
         return false;
@@ -872,6 +873,22 @@ namespace Lemoine.GDBPersistentClasses
       if (!string.IsNullOrEmpty (message)) {
         AnalysisAccumulator.PushMessage (message);
       }
+    }
+
+    /// <summary>
+    /// Mark the modification as Duplicate: an equivalent modification is already being processed.
+    ///
+    /// This must be called before anything was applied and before any sub-modification was created.
+    /// As with Done, the status is DonePurge instead if the modification must be purged
+    /// </summary>
+    protected virtual void MarkAsDuplicate ()
+    {
+      CheckIsAnalysisNotCompleted ();
+      Debug.Assert (!this.AnalysisSubModifications);
+
+      UpdateStatus (m_auto ? AnalysisStatus.DonePurge : AnalysisStatus.Duplicate);
+      this.AnalysisAppliedDateTime = null;
+      SetCompletionOrder ();
     }
 
     /// <summary>

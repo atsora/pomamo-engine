@@ -609,6 +609,16 @@ namespace Lemoine.GDBPersistentClasses
       }
 
       if ((AnalysisStatus.New == this.AnalysisStatus) && (null == this.Parent)) { // First call
+        var equivalentModification = FindEquivalentBeingProcessed ();
+        if (null != equivalentModification) {
+          if (GetLogger ().IsInfoEnabled) {
+            GetLogger ().Info ($"MakeAnalysis: modification id={this.Id} is a duplicate of {equivalentModification.Id} that is being processed");
+          }
+          AddAnalysisLog (LogLevel.INFO, $"Duplicate of the modification {equivalentModification.Id} that is being processed");
+          MarkAsDuplicate ();
+          return;
+        }
+
         if ((null != this.Reason) && (LinkDirection.None != this.Reason.LinkOperationDirection)) {
           CreateLinkOperation ();
           return;
@@ -761,6 +771,51 @@ namespace Lemoine.GDBPersistentClasses
         }
       }
     }
+
+    /// <summary>
+    /// Get a modification that is already being processed and that is equivalent to this root modification with a dynamic time
+    /// </summary>
+    /// <returns>null if there is none</returns>
+    ReasonMachineAssociation FindEquivalentBeingProcessed ()
+    {
+      if ((string.IsNullOrEmpty (this.DynamicStart) && string.IsNullOrEmpty (this.DynamicEnd))
+        || !this.Begin.HasValue
+        || !DuplicateModification.IsActive ()) {
+        return null;
+      }
+
+      return DuplicateModification.FindBeingProcessed (this)
+        .FirstOrDefault (x => HasSameParameters (x)
+          && !IsOverwrittenBeforeThis (x)
+          && DuplicateModification.AreDynamicTimesEquivalent (this.Machine, this.DynamicStart, this.DynamicEnd,
+            x.DynamicTimeRange, this.DynamicTimeRange));
+    }
+
+    /// <summary>
+    /// Are all the parameters the same, except the start?
+    /// </summary>
+    bool HasSameParameters (ReasonMachineAssociation other)
+      => DuplicateModification.AreCommonParametersEqual (this, other)
+      && DuplicateModification.AreTextsEqual (this.DynamicStart, other.DynamicStart)
+      && DuplicateModification.AreTextsEqual (this.DynamicEnd, other.DynamicEnd)
+      && (this.Reason?.Id == other.Reason?.Id)
+      && (this.Kind == other.Kind)
+      && (this.OptionalReasonScore == other.OptionalReasonScore)
+      && DuplicateModification.AreTextsEqual (this.ReasonDetails, other.ReasonDetails)
+      && DuplicateModification.AreTextsEqual (this.JsonData, other.JsonData);
+
+    /// <summary>
+    /// Check if another modification, that was created between the other modification and this one,
+    /// may have replaced the reason of the other modification.
+    /// In that case, this modification must be processed to restore it
+    /// </summary>
+    bool IsOverwrittenBeforeThis (ReasonMachineAssociation other)
+      => DuplicateModification
+      .FindBetween<ReasonMachineAssociation> (this.Machine, other.Id, this.Id, new UtcDateTimeRange (other.Begin, this.Range.Upper))
+      .Any (x => x.Kind.HasFlag (ReasonMachineAssociationKind.Reset)
+        || (this.Kind.IsManual ()
+          ? x.Kind.IsManual ()
+          : (!x.Kind.IsManual () && (x.OptionalReasonScore == this.OptionalReasonScore) && (x.Reason?.Id != this.Reason?.Id))));
 
     void MakeAnalysisReset ()
     {

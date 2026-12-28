@@ -79,6 +79,9 @@ namespace Lemoine.Plugin.DynamicTime.UnitTests
       };
     }
 
+    public DynamicTimeEquivalence AreEquivalent (UtcDateTimeRange range1, UtcDateTimeRange range2)
+      => Lemoine.Business.DynamicTimes.DynamicTime.AreEquivalentByHint (this, range1, range2);
+
     public TimeSpan GetCacheTimeout (IDynamicTimeResponse data)
     {
       return TimeSpan.FromTicks (0);
@@ -157,6 +160,9 @@ namespace Lemoine.Plugin.DynamicTime.UnitTests
         };
       }
     }
+
+    public DynamicTimeEquivalence AreEquivalent (UtcDateTimeRange range1, UtcDateTimeRange range2)
+      => Lemoine.Business.DynamicTimes.DynamicTime.AreEquivalentByHint (this, range1, range2);
 
     public TimeSpan GetCacheTimeout (IDynamicTimeResponse data)
     {
