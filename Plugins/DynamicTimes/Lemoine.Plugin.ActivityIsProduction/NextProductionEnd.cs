@@ -152,7 +152,24 @@ namespace Lemoine.Plugin.ActivityIsProduction
             .Intersects (hint)
             .Intersects (new UtcDateTimeRange (dateTime)));
           var facts = FindOverlapsRangeAscending (dateTime, hint, range);
-          foreach (var fact in facts) {
+          DateTime? lastFactEnd = null;
+          IEnumerable<IFact> FindEndOfShortPeriod ()
+          {
+            // Evaluated once all the facts in the limit are processed.
+            // If the last ones are in an ignored short period, the production may go on after it:
+            // consider the next facts, even after the limit, until the end of this short period
+            if (limit.Upper.HasValue && m_shortPeriodStart.HasValue && lastFactEnd.HasValue) {
+              var afterRange = new UtcDateTimeRange (lastFactEnd.Value);
+              foreach (var nextFact in FindOverlapsRangeAscending (lastFactEnd.Value, afterRange, afterRange)) {
+                if (!m_shortPeriodStart.HasValue) {
+                  yield break;
+                }
+                yield return nextFact;
+              }
+            }
+          }
+          foreach (var fact in facts.Concat (FindEndOfShortPeriod ())) {
+            lastFactEnd = fact.End;
             if (timeout < DateTime.UtcNow.Subtract (startDateTime)) {
               log.Error ($"Get: timeout, start={startDateTime} VS timeout={timeout}");
               return this.CreateTimeout ();
@@ -193,7 +210,7 @@ namespace Lemoine.Plugin.ActivityIsProduction
               }
             }
           }
-          if (!limit.Upper.HasValue) {
+          if (!limit.Upper.HasValue || m_shortPeriodStart.HasValue) { // No limit or short period that is not completed yet
             if (m_lastActivity.HasValue) {
               return this.CreateWithHint (new UtcDateTimeRange (m_lastActivity.Value));
             }
@@ -241,12 +258,6 @@ namespace Lemoine.Plugin.ActivityIsProduction
               }
             }
             else { // !lastActivity.HasValue
-              if (m_shortPeriodStart.HasValue) {
-                if (log.IsDebugEnabled) {
-                  log.Debug ($"Get: unique detected period was a short ignored one => NoData");
-                }
-                return this.CreateNoData ();
-              }
               Debug.Assert (range.Lower.HasValue);
               var nextFact = ModelDAOHelper.DAOFactory.FactDAO
                 .FindFirstFactAfter (this.Machine, range.Lower.Value);

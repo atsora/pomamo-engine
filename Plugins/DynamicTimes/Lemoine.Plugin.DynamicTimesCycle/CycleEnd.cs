@@ -178,13 +178,13 @@ namespace Lemoine.Plugin.DynamicTimesCycle
     /// <summary>
     /// <see cref="IDynamicTimeExtension"/>
     ///
-    /// This is the next event after the start, it does not depend on the start itself
+    /// This is the same result for all the starts in the same cycle
     /// </summary>
     /// <param name="range1"></param>
     /// <param name="range2"></param>
     /// <returns></returns>
     public DynamicTimeEquivalence AreEquivalent (UtcDateTimeRange range1, UtcDateTimeRange range2)
-      => Lemoine.Business.DynamicTimes.DynamicTime.AreEquivalentByHint (this, range1, range2);
+      => Lemoine.Business.DynamicTimes.DynamicTime.AreEquivalentInCycle (this, range1, range2);
 
     public TimeSpan GetCacheTimeout (IDynamicTimeResponse data)
     {

@@ -206,7 +206,7 @@ namespace Lemoine.Plugin.DynamicTime.UnitTests
           var pluginsLoader = new PluginsLoader (assemblyLoader);
           var nhibernatePluginsLoader = new NHibernatePluginsLoader (assemblyLoader);
           var extensionsProvider = new ExtensionsProvider (ModelDAOHelper.DAOFactory, pluginFilter, Pulse.Extensions.Business.ExtensionInterfaceProvider.GetInterfaceProviders (), pluginsLoader, nhibernatePluginsLoader);
-          Lemoine.Extensions.ExtensionManager.Initialize (extensionsProvider);
+          Lemoine.Extensions.ExtensionManager.Initialize (extensionsProvider, force: true);
 
           Lemoine.Extensions.ExtensionManager.Add (typeof (DynamicEndExtensionRedirect));
           Lemoine.Extensions.ExtensionManager.Add (typeof (DynamicEndExtensionAfter));
@@ -271,7 +271,7 @@ namespace Lemoine.Plugin.DynamicTime.UnitTests
           var pluginsLoader = new PluginsLoader (assemblyLoader);
           var nhibernatePluginsLoader = new NHibernatePluginsLoader (assemblyLoader);
           var extensionsProvider = new ExtensionsProvider (ModelDAOHelper.DAOFactory, pluginFilter, Pulse.Extensions.Business.ExtensionInterfaceProvider.GetInterfaceProviders (), pluginsLoader, nhibernatePluginsLoader);
-          Lemoine.Extensions.ExtensionManager.Initialize (extensionsProvider);
+          Lemoine.Extensions.ExtensionManager.Initialize (extensionsProvider, force: true);
 
           Lemoine.Extensions.ExtensionManager.Add (typeof (DynamicEndExtensionRedirect));
           Lemoine.Extensions.ExtensionManager.Add (typeof (DynamicEndExtensionAfter));
@@ -335,7 +335,7 @@ namespace Lemoine.Plugin.DynamicTime.UnitTests
           var pluginsLoader = new PluginsLoader (assemblyLoader);
           var nhibernatePluginsLoader = new NHibernatePluginsLoader (assemblyLoader);
           var extensionsProvider = new ExtensionsProvider (ModelDAOHelper.DAOFactory, pluginFilter, Pulse.Extensions.Business.ExtensionInterfaceProvider.GetInterfaceProviders (), pluginsLoader, nhibernatePluginsLoader);
-          Lemoine.Extensions.ExtensionManager.Initialize (extensionsProvider);
+          Lemoine.Extensions.ExtensionManager.Initialize (extensionsProvider, force: true);
 
           Lemoine.Extensions.ExtensionManager.Add (typeof (DynamicEndExtensionRedirect));
           Lemoine.Extensions.ExtensionManager.Add (typeof (DynamicEndExtensionAfter));
@@ -399,7 +399,7 @@ namespace Lemoine.Plugin.DynamicTime.UnitTests
           var pluginsLoader = new PluginsLoader (assemblyLoader);
           var nhibernatePluginsLoader = new NHibernatePluginsLoader (assemblyLoader);
           var extensionsProvider = new ExtensionsProvider (ModelDAOHelper.DAOFactory, pluginFilter, Pulse.Extensions.Business.ExtensionInterfaceProvider.GetInterfaceProviders (), pluginsLoader, nhibernatePluginsLoader);
-          Lemoine.Extensions.ExtensionManager.Initialize (extensionsProvider);
+          Lemoine.Extensions.ExtensionManager.Initialize (extensionsProvider, force: true);
 
           Lemoine.Extensions.ExtensionManager.Add (typeof (DynamicEndExtensionRedirect));
           Lemoine.Extensions.ExtensionManager.Add (typeof (DynamicEndExtensionAfter));

@@ -13,6 +13,7 @@ using Lemoine.Business.Extension;
 using Lemoine.Core.Log;
 using Lemoine.Extensions.Business.DynamicTimes;
 using Lemoine.Model;
+using Lemoine.ModelDAO;
 using System.Text.RegularExpressions;
 
 namespace Lemoine.Business.DynamicTimes
@@ -469,6 +470,67 @@ namespace Lemoine.Business.DynamicTimes
     /// <returns></returns>
     public static DynamicTimeEquivalence AreEquivalentByHint (IDynamicTimeExtension extension, UtcDateTimeRange range1, UtcDateTimeRange range2)
       => AreEquivalent (extension, range1, range2, true);
+
+    /// <summary>
+    /// Implementation of <see cref="IDynamicTimeExtension.AreEquivalent"/> for the dynamic times that return
+    /// the end of the operation cycle at the start of the range
+    ///
+    /// If the results are not known yet, they are the same if the two starts are in the same cycle
+    /// and if this cycle can't end any more between them.
+    ///
+    /// Note: the cycle detection date/time is not sufficient, because the end of the cycle may be estimated afterwards
+    /// from an operation change that is before it. That is why the operation must be known and the same as well.
+    /// For the same reason, the detection date/time is not returned in the hint of the dynamic time
+    /// </summary>
+    /// <param name="extension">not null and initialized with the machine</param>
+    /// <param name="range1">not empty, with a lower bound</param>
+    /// <param name="range2">not empty, with a lower bound</param>
+    /// <returns></returns>
+    public static DynamicTimeEquivalence AreEquivalentInCycle (IDynamicTimeExtension extension, UtcDateTimeRange range1, UtcDateTimeRange range2)
+    {
+      Debug.Assert (null != extension);
+
+      // The detection status must be read before the cycles:
+      // else a cycle end that is detected in the meantime would be missed
+      var cycleDetectionDateTime = ServiceProvider
+        .Get<DateTime?> (new Lemoine.Business.Operation.CycleDetectionStatus (extension.Machine));
+      var operationDetectionDateTime = ServiceProvider
+        .Get<DateTime?> (new Lemoine.Business.Operation.OperationDetectionStatus (extension.Machine));
+
+      var equivalence = AreEquivalentByHint (extension, range1, range2);
+      if ((equivalence != DynamicTimeEquivalence.Pending)
+        || (0 != Bound.Compare<DateTime> (range1.Upper, range2.Upper))) {
+        return equivalence;
+      }
+
+      var firstStart = range1.Lower.Value <= range2.Lower.Value ? range1.Lower.Value : range2.Lower.Value;
+      var lastStart = range1.Lower.Value <= range2.Lower.Value ? range2.Lower.Value : range1.Lower.Value;
+      if (!cycleDetectionDateTime.HasValue || (cycleDetectionDateTime.Value <= lastStart)
+        || !operationDetectionDateTime.HasValue || (operationDetectionDateTime.Value <= lastStart)) {
+        return DynamicTimeEquivalence.Pending;
+      }
+
+      using (var session = ModelDAOHelper.DAOFactory.OpenSession ()) {
+        using (var transaction = session.BeginReadOnlyTransaction ("DynamicTime.AreEquivalentInCycle")) {
+          var firstCycle = ModelDAOHelper.DAOFactory.OperationCycleDAO
+            .FindAt (extension.Machine, firstStart);
+          if (null == firstCycle) {
+            return DynamicTimeEquivalence.Pending;
+          }
+          var lastCycle = ModelDAOHelper.DAOFactory.OperationCycleDAO
+            .FindAt (extension.Machine, lastStart);
+          if ((null == lastCycle) || (firstCycle.Id != lastCycle.Id)) {
+            return DynamicTimeEquivalence.Pending;
+          }
+          var range = new UtcDateTimeRange (firstStart, lastStart, "[]");
+          var operationSlots = ModelDAOHelper.DAOFactory.OperationSlotDAO
+            .FindOverlapsRange (extension.Machine, range);
+          return operationSlots.All (s => s.DateTimeRange.ContainsRange (range)) // No operation change
+            ? DynamicTimeEquivalence.Yes
+            : DynamicTimeEquivalence.Pending;
+        }
+      }
+    }
 
     static DynamicTimeEquivalence AreEquivalent (IDynamicTimeExtension extension, UtcDateTimeRange range1, UtcDateTimeRange range2, bool useHint)
     {
