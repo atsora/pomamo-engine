@@ -505,7 +505,7 @@ namespace Lemoine.GDBPersistentClasses
       while (null != root.Parent) {
         root = root.Parent;
       }
-      return (root is MachineStateTemplateAssociation rootAssociation)
+      return (GetRealModification (root) is MachineStateTemplateAssociation rootAssociation)
         && (laterAssociation is MachineStateTemplateAssociation later)
         && later.HasDynamicTime ()
         && later.HasSameParameters (rootAssociation)
@@ -690,14 +690,21 @@ namespace Lemoine.GDBPersistentClasses
             ForceAsDone (""); // To skip the process of the sub-modifications
             return;
           }
-          var hint = new UtcDateTimeRange (notProcessedRange.Lower, notProcessedRange.Upper, true, true);
+          // If this association is only a part of an association that was split by period,
+          // the dynamic end is the one of the association that was split.
+          // It may be before or after this part
+          var splitAssociation = GetSplitAssociation ();
+          var dynamicEndAssociation = splitAssociation ?? this;
           IDynamicTimeResponse dynamicEndResponse;
           try {
             Debug.Assert (!this.Range.IsEmpty ());
             // Note: make the upper limit inclusive
-            var limit = new UtcDateTimeRange (this.Range.Lower, this.Range.Upper, true, true);
+            var limit = new UtcDateTimeRange (dynamicEndAssociation.Range.Lower, dynamicEndAssociation.Range.Upper, true, true);
+            var hint = (splitAssociation is null)
+              ? new UtcDateTimeRange (notProcessedRange.Lower, notProcessedRange.Upper, true, true)
+              : limit;
             dynamicEndResponse = Lemoine.Business.DynamicTimes.DynamicTime
-              .GetDynamicTime (this.DynamicEnd, this.Machine, this.DynamicTimeRange, hint, limit);
+              .GetDynamicTime (this.DynamicEnd, this.Machine, dynamicEndAssociation.DynamicTimeRange, hint, limit);
           }
           catch (NoDynamicTime) {
             log.Error ($"MakeAnalysis: unknown dynamic end {dynamicEnd}");
@@ -707,21 +714,21 @@ namespace Lemoine.GDBPersistentClasses
           Debug.Assert (null != dynamicEndResponse);
           if (dynamicEndResponse.Timeout) {
             if (log.IsWarnEnabled) {
-              log.Warn ($"MakeAnalysis: Timeout for dynamic end {dynamicEnd} range {this.Range} hint {hint} => not applicable");
+              log.Warn ($"MakeAnalysis: Timeout for dynamic end {dynamicEnd} range {this.Range} of {dynamicEndAssociation.Range} => not applicable");
             }
             MarkDynamicTimeNotApplicable ($"Timeout for the dynamic end {dynamicEnd} on {this.Range} => the part of {this.Range} that was already applied for the machine state template {this.MachineStateTemplate} is kept, it is not reverted");
             return;
           }
           else if (dynamicEndResponse.NotApplicable) {
             if (log.IsDebugEnabled) {
-              log.Debug ($"MakeAnalysis: NotApplicable for dynamic end {dynamicEnd} range {this.Range} hint {hint} => not applicable");
+              log.Debug ($"MakeAnalysis: NotApplicable for dynamic end {dynamicEnd} range {this.Range} of {dynamicEndAssociation.Range} => not applicable");
             }
             MarkDynamicTimeNotApplicable ($"The dynamic end {dynamicEnd} is not applicable on {this.Range} => the part of {this.Range} that was already applied for the machine state template {this.MachineStateTemplate} is kept, it is not reverted");
             return;
           }
           else if (dynamicEndResponse.NoData) {
             if (log.IsDebugEnabled) {
-              log.Debug ($"MakeAnalysis: no data for dynamic end {dynamicEnd} range {this.Range} hint {hint} => not applicable");
+              log.Debug ($"MakeAnalysis: no data for dynamic end {dynamicEnd} range {this.Range} of {dynamicEndAssociation.Range} => not applicable");
             }
             MarkDynamicTimeNotApplicable ($"No data for the dynamic end {dynamicEnd} on {this.Range} => the part of {this.Range} that was already applied for the machine state template {this.MachineStateTemplate} is kept, it is not reverted");
             return;
@@ -999,7 +1006,7 @@ namespace Lemoine.GDBPersistentClasses
       Debug.Assert (this.Begin.HasValue);
       Debug.Assert (this.End.HasValue);
 
-      var trackedMachineStateTemplate = ((this.Parent as IMachineStateTemplateAssociation)
+      var trackedMachineStateTemplate = ((GetRealModification (this.Parent) as IMachineStateTemplateAssociation)
         ?? (this.MainModification as IMachineStateTemplateAssociation))?.MachineStateTemplate;
       if (trackedMachineStateTemplate is null) {
         log.Error ($"CancelTrackedMachineStateTemplate: no tracked machine state template for the tracker {this.Id}");
@@ -1328,6 +1335,39 @@ namespace Lemoine.GDBPersistentClasses
     }
 
     /// <summary>
+    /// Get the modification with its real type
+    ///
+    /// The parent of a modification may be a proxy of MachineModification, whose real type is not known,
+    /// because the analysis service processes each sub-modification in its own session
+    /// </summary>
+    /// <param name="modification">nullable</param>
+    /// <returns>null if modification is null</returns>
+    static object GetRealModification (IModification modification)
+      => (modification is null)
+      ? null
+      : NHibernateHelper.GetCurrentSession ().GetSessionImplementation ()
+        .PersistenceContext.UnproxyAndReassociate (modification);
+
+    /// <summary>
+    /// If this association is only a part of an association that was applied aggressively and split by period
+    /// (because the machine state template was already effective on some periods), get the association that was split
+    /// </summary>
+    /// <returns>null if this association is not such a part</returns>
+    MachineStateTemplateAssociation GetSplitAssociation ()
+    {
+      if (string.IsNullOrEmpty (this.Dynamic) || !this.Dynamic.StartsWith ("?")
+        || !this.Option.HasValue || !this.Option.Value.HasFlag (AssociationOption.NotByPeriod)) {
+        return null;
+      }
+
+      // Note: the root association has not the same dynamic times (no prefix ?)
+      return ((GetRealModification (this.Parent) is MachineStateTemplateAssociation parent)
+        && string.Equals (this.Dynamic, parent.Dynamic, StringComparison.Ordinal))
+        ? parent
+        : null;
+    }
+
+    /// <summary>
     /// Apply the machine state template up to the dynamic end
     /// </summary>
     /// <param name="dynamicApplicableEnd">effective dynamic end</param>
@@ -1335,14 +1375,16 @@ namespace Lemoine.GDBPersistentClasses
     /// To set only when no dynamic end tracker takes care of it</param>
     void ApplyDynamicEnd (DateTime dynamicApplicableEnd, bool applyNextMachineStateTemplate = false)
     {
-      if ((Bound.Compare<DateTime> (this.End, dynamicApplicableEnd) < 0)
+      // Note: a part of an association that was split by period may end before the dynamic end
+      var realEnd = (GetSplitAssociation () ?? this).End;
+      if ((Bound.Compare<DateTime> (realEnd, dynamicApplicableEnd) < 0)
         && this.Option.HasValue && this.Option.Value.HasFlag (AssociationOption.DynamicEndBeforeRealEnd)) {
         // Note: applyNextMachineStateTemplate is set by the aggressive strategy when the dynamic end is known at once:
         // nothing was applied yet then
         var consequence = applyNextMachineStateTemplate
           ? $"the machine state template {this.MachineStateTemplate} is not applied on {this.Range}"
           : $"the part of {this.Range} that was already applied for the machine state template {this.MachineStateTemplate} is kept, it is not reverted";
-        MarkDynamicTimeNotApplicable ($"The dynamic end {dynamicApplicableEnd} is after the end {this.End} while the option DynamicEndBeforeRealEnd is set => {consequence}");
+        MarkDynamicTimeNotApplicable ($"The dynamic end {dynamicApplicableEnd} is after the end {realEnd} while the option DynamicEndBeforeRealEnd is set => {consequence}");
         return;
       }
 
