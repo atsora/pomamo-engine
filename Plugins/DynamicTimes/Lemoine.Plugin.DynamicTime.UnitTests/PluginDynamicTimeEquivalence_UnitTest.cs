@@ -268,16 +268,60 @@ namespace Lemoine.Plugin.DynamicTime.UnitTests
     public void TestAfterEndCncValue ()
       => CncValues (Creator<Lemoine.Plugin.CncValueTime.AfterEndCncValue> (CNC_VALUE_CONDITION)).Check ();
 
-    /// <summary>
-    /// Note: the results are not checked at each step. AfterStartCncValue returns NoData too early
-    /// if the matching value starts exactly at the limit and is not known yet
-    /// </summary>
     [Test]
     public void TestAfterStartCncValue ()
+      => CncValues (Creator<Lemoine.Plugin.CncValueTime.AfterStartCncValue> (CNC_VALUE_CONDITION)).Check ();
+
+    /// <summary>
+    /// The value matches from 8. The last known value ends at 8 first:
+    /// with the limit 8, that is inclusive, the result must remain pending until the next value is known.
+    /// The returned hint is used in the next request, as the analysis does
+    /// </summary>
+    [TestCase (8, true, true)]
+    [TestCase (8, false, true)]
+    [TestCase (8, true, false)]
+    [TestCase (7.5, true, true)]
+    public void TestAfterStartCncValueAtLimit (double end, bool inclusive, bool match)
     {
-      var checker = CncValues (Creator<Lemoine.Plugin.CncValueTime.AfterStartCncValue> (CNC_VALUE_CONDITION));
-      checker.CheckResults = false;
-      checker.Check ();
+      using (var session = ModelDAOHelper.DAOFactory.OpenSession ())
+      using (var transaction = session.BeginTransaction ()) {
+        try {
+          var machine = ModelDAOHelper.DAOFactory.MonitoredMachineDAO.FindById (2);
+          var field = ModelDAOHelper.DAOFactory.FieldDAO.FindById ((int)FieldId.DryRun);
+          void AddCncValue (double begin, double cncValueEnd, bool v)
+          {
+            var cncValue = ModelDAOHelper.ModelFactory.CreateCncValue (machine.MainMachineModule, field, T (begin));
+            cncValue.End = T (cncValueEnd);
+            cncValue.Value = v;
+            ModelDAOHelper.DAOFactory.CncValueDAO.MakePersistent (cncValue);
+            ModelDAOHelper.DAOFactory.Flush ();
+          }
+          var extension = Creator<Lemoine.Plugin.CncValueTime.AfterStartCncValue> (CNC_VALUE_CONDITION) (machine);
+          var limit = new UtcDateTimeRange (new LowerBound<DateTime> (null), T (end), false, inclusive);
+
+          AddCncValue (6, 8, false);
+          var response = extension.Get (T (7), new UtcDateTimeRange ("(,)"), limit);
+          if (!inclusive || (end < 8)) {
+            Assert.That (response.NoData, Is.True);
+            return;
+          }
+          Assert.That (response.IsPending (), Is.True);
+          Assert.That (response.Hint.Lower.Value, Is.EqualTo (T (8)));
+          response = extension.Get (T (7), response.Hint, limit);
+          Assert.That (response.IsPending (), Is.True, "with the hint");
+
+          var hint = response.Hint;
+          AddCncValue (8, 10, match);
+          foreach (var h in new[] { new UtcDateTimeRange ("(,)"), hint }) {
+            response = extension.Get (T (7), h, limit);
+            Assert.That (response.NoData, Is.EqualTo (!match), $"hint {h}");
+            Assert.That (response.Final, Is.EqualTo (match ? T (8) : (DateTime?)null), $"hint {h}");
+          }
+        }
+        finally {
+          transaction.Rollback ();
+        }
+      }
     }
 
     [Test]

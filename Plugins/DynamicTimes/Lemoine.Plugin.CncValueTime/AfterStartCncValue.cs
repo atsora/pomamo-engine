@@ -140,7 +140,9 @@ namespace Lemoine.Plugin.CncValueTime
               if (null == lastCncValue) {
                 return this.CreateWithHint (hint);
               }
-              else if (range.Upper.Value <= lastCncValue.End) { // null != lastCncValue
+              else if ((range.Upper.Value < lastCncValue.End)
+                || (!range.UpperInclusive && (range.Upper.Value == lastCncValue.End))) { // null != lastCncValue
+                // Note: if the limit is inclusive, a value that is not known yet may start exactly at the limit
                 return this.CreateNoData ();
               }
               else {
