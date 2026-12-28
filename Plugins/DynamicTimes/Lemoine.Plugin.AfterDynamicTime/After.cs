@@ -145,8 +145,8 @@ namespace Lemoine.Plugin.AfterDynamicTime
         return CacheTimeOut.Config.GetTimeSpan ();
       }
       var afterExtensions = GetAfterExtensions ();
-      if (!redirectExtensions.Any ()) {
-        log.Error ($"GetCacheTimeOut: no extension {m_redirectName} is registered");
+      if (!afterExtensions.Any ()) {
+        log.Error ($"GetCacheTimeOut: no extension {m_afterName} is registered");
         return CacheTimeOut.Config.GetTimeSpan ();
       }
       var extensions = redirectExtensions.Concat (afterExtensions);
@@ -185,7 +185,7 @@ namespace Lemoine.Plugin.AfterDynamicTime
       if (null == m_afterExtensions) {
         m_afterExtensions = Lemoine.Business.DynamicTimes.DynamicTime.GetExtensions (m_afterName, this.Machine);
       }
-      return m_redirectExtensions;
+      return m_afterExtensions;
     }
 
     public bool IsApplicable ()
