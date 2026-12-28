@@ -7,7 +7,7 @@ using Migrator.Framework;
 namespace Lemoine.GDBMigration
 {
   /// <summary>
-  /// Migration 1938: add the analysis status Duplicate
+  /// Migration 1938: add the analysis statuses Duplicate and DuplicatePending
   /// </summary>
   [Migration (1938)]
   public class AddAnalysisStatusDuplicate : MigrationExt
@@ -21,6 +21,10 @@ namespace Lemoine.GDBMigration
                        new string[] { TableName.ANALYSIS_STATUS + "id", TableName.ANALYSIS_STATUS + "name",
                        TableName.ANALYSIS_STATUS + "category" },
                        new string[] { "22", "Duplicate", "Completed" });
+      Database.Insert (TableName.ANALYSIS_STATUS,
+                       new string[] { TableName.ANALYSIS_STATUS + "id", TableName.ANALYSIS_STATUS + "name",
+                       TableName.ANALYSIS_STATUS + "category" },
+                       new string[] { "23", "DuplicatePending", "Pending" });
     }
 
     /// <summary>
@@ -28,7 +32,7 @@ namespace Lemoine.GDBMigration
     /// </summary>
     override public void Down ()
     {
-      Database.ExecuteNonQuery (@"DELETE FROM analysisstatus WHERE analysisstatusid=22;");
+      Database.ExecuteNonQuery (@"DELETE FROM analysisstatus WHERE analysisstatusid IN (22, 23);");
     }
   }
 }

@@ -1094,6 +1094,21 @@ namespace Lemoine.GDBPersistentClasses
     }
 
     /// <summary>
+    /// Mark the modification as DuplicatePending: wait to know whether it is equivalent
+    /// to another modification that is being processed.
+    ///
+    /// This must be called before anything was applied and before any sub-modification was created
+    /// </summary>
+    protected virtual void MarkAsDuplicatePending ()
+    {
+      CheckIsAnalysisNotCompleted ();
+      Debug.Assert (!this.AnalysisSubModifications);
+
+      UpdateStatus (AnalysisStatus.DuplicatePending, GetPendingPriority ());
+      this.AnalysisAppliedDateTime = null;
+    }
+
+    /// <summary>
     /// Get a new pending priority
     /// </summary>
     /// <returns></returns>

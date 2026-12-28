@@ -123,6 +123,13 @@ namespace Lemoine.Model
     /// Once set, it is considered the same way as Done
     /// </summary>
     Duplicate = 22,
+    /// <summary>
+    /// An equivalent modification may already be being processed (for example with the same dynamic end),
+    /// but this is not known for sure yet: wait for it, and check it again later.
+    ///
+    /// Nothing was applied yet. It ends either in <see cref="Duplicate"/>, or it is processed normally
+    /// </summary>
+    DuplicatePending = 23,
   };
 
   /// <summary>
@@ -155,10 +162,22 @@ namespace Lemoine.Model
     }
 
     /// <summary>
+    /// Did the analysis do all it could for the moment, and does it wait for some new data
+    /// (<see cref="AnalysisStatus.Pending"/>) or for another modification (<see cref="AnalysisStatus.DuplicatePending"/>)?
+    /// </summary>
+    /// <param name="analysisStatus"></param>
+    /// <returns></returns>
+    public static bool IsWaiting (this AnalysisStatus analysisStatus)
+    {
+      return analysisStatus.Equals (AnalysisStatus.Pending)
+        || analysisStatus.Equals (AnalysisStatus.DuplicatePending);
+    }
+
+    /// <summary>
     /// Return true if the modification is in progress or new,
     /// meaning there is some work to do now for the analysis
     ///
-    /// Pending is not included on purpose: a Pending modification did all it could for the moment
+    /// Pending and DuplicatePending are not included on purpose: a Pending modification did all it could for the moment
     /// and waits for some new data (for example a dynamic end tracker).
     /// It is processed again only during the next global analysis pass,
     /// and it is considered as applied in the progress computations.
@@ -173,7 +192,7 @@ namespace Lemoine.Model
 
     /// <summary>
     /// Return true if the modification is not completed yet, including when it is Pending
-    /// (waiting for some new data, for example a dynamic end tracker).
+    /// (waiting for some new data, for example a dynamic end tracker) or DuplicatePending.
     ///
     /// This corresponds to the not completed criterion that is used in database
     /// to get the modifications to process
@@ -182,7 +201,7 @@ namespace Lemoine.Model
     /// <returns></returns>
     public static bool IsWaitingOrNotCompleted (this AnalysisStatus analysisStatus)
     {
-      return analysisStatus.Equals (AnalysisStatus.Pending) || analysisStatus.IsNotCompleted ();
+      return analysisStatus.IsWaiting () || analysisStatus.IsNotCompleted ();
     }
 
     /// <summary>
@@ -296,6 +315,9 @@ namespace Lemoine.Model
         break;
       case AnalysisStatus.Duplicate:
         message = "modification done: an equivalent modification was already being processed";
+        break;
+      case AnalysisStatus.DuplicatePending:
+        message = "modification not applied yet: waiting to know whether it is equivalent to another one that is being processed";
         break;
       }
 

@@ -161,7 +161,7 @@ namespace Lemoine.GDBPersistentClasses
     /// 
     /// <item>0: not yet started</item>
     /// <item>1: completed</item>
-    /// <item>1: in case the analysis status is pending (arbitrary value)</item>
+    /// <item>1: in case the analysis status is pending or duplicate pending (arbitrary value)</item>
     /// </summary>
     /// <param name="modification">not null</param>
     /// <returns></returns>
@@ -173,7 +173,7 @@ namespace Lemoine.GDBPersistentClasses
         throw new ArgumentNullException ("modification");
       }
 
-      if (modification.AnalysisStatus.Equals (AnalysisStatus.Pending)) {
+      if (modification.AnalysisStatus.IsWaiting ()) {
         if (log.IsDebugEnabled) {
           log.Debug ($"GetCompletion: pending modification {modification} => return 1 if there is no sub-modification in progress");
         }
@@ -421,6 +421,7 @@ namespace Lemoine.GDBPersistentClasses
         .Add (Restrictions.IsNull ("AnalysisStatus"))
         .Add (Restrictions.Eq ("AnalysisStatus", AnalysisStatus.New))
         .Add (Restrictions.Eq ("AnalysisStatus", AnalysisStatus.Pending))
+        .Add (Restrictions.Eq ("AnalysisStatus", AnalysisStatus.DuplicatePending))
         .Add (Restrictions.Eq ("AnalysisStatus", AnalysisStatus.InProgress))
         .Add (Restrictions.Eq ("AnalysisStatus", AnalysisStatus.PendingSubModifications))
         .Add (Restrictions.Eq ("AnalysisStatus", AnalysisStatus.StepTimeout))

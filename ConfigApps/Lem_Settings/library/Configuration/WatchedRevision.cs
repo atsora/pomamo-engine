@@ -206,7 +206,7 @@ namespace Lemoine.Settings
         if (!m_watchedModifications[i].AnalysisStatus.IsInProgress() &&
             !m_watchedModifications[i].AnalysisStatus.IsNew()) {
           if (m_watchedModifications[i].AnalysisStatus.IsCompletedSuccessfully() ||
-            m_watchedModifications[i].AnalysisStatus == AnalysisStatus.Pending) {
+            m_watchedModifications[i].AnalysisStatus.IsWaiting ()) {
             m_completedModifications.Add(m_watchedModifications[i]);
           }
           else {
@@ -220,7 +220,7 @@ namespace Lemoine.Settings
       // Possibly move a completed modification in error (evolution of the status "pending")
       for (int i = m_completedModifications.Count - 1; i >= 0; i--) {
         if (!m_completedModifications[i].AnalysisStatus.IsCompletedSuccessfully () &&
-            m_completedModifications[i].AnalysisStatus != AnalysisStatus.Pending) {
+            !m_completedModifications[i].AnalysisStatus.IsWaiting ()) {
           m_errorModifications.Add (m_completedModifications[i]);
           m_completedModifications.RemoveAt (i);
         }
@@ -256,9 +256,9 @@ namespace Lemoine.Settings
             }
           }
 
-          // Update the state of the existing completed modifications, if "Pending"
+          // Update the state of the existing completed modifications, if "Pending" or "DuplicatePending"
           for (int i = 0; i < m_completedModifications.Count; i++) {
-            if (m_completedModifications[i].AnalysisStatus == AnalysisStatus.Pending) {
+            if (m_completedModifications[i].AnalysisStatus.IsWaiting ()) {
               m_completedModifications[i] = ModelDAOHelper.DAOFactory.ModificationDAO.FindById (
                 ((IDataWithId<long>)m_completedModifications[i]).Id);
             }

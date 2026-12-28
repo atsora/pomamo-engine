@@ -18,7 +18,8 @@ namespace Lemoine.GDBPersistentClasses.UnitTests
 {
   /// <summary>
   /// Unit tests for the analysis status Duplicate, that is set to a modification with a dynamic time
-  /// when an equivalent modification is already being processed
+  /// when an equivalent modification is already being processed,
+  /// and for the status DuplicatePending, when this is not known yet
   /// </summary>
   [TestFixture]
   [NonParallelizable] // Static events in NextEventExtension
@@ -133,8 +134,52 @@ namespace Lemoine.GDBPersistentClasses.UnitTests
 
     static void CheckNotDuplicate (IMachineModification modification)
     {
-      Assert.That (modification.AnalysisStatus, Is.Not.EqualTo (AnalysisStatus.Duplicate).And.Not.EqualTo (AnalysisStatus.New));
+      Assert.That (modification.AnalysisStatus, Is.Not.EqualTo (AnalysisStatus.Duplicate)
+        .And.Not.EqualTo (AnalysisStatus.DuplicatePending)
+        .And.Not.EqualTo (AnalysisStatus.New));
     }
+
+    /// <summary>
+    /// Check the modification waits for another one, and that nothing was applied for it
+    /// </summary>
+    static void CheckWaiting (IMachineModification modification, IMachineModification other)
+    {
+      var logs = ModelDAOHelper.DAOFactory.MachineModificationLogDAO.FindAll ()
+        .Where (x => ((Lemoine.Collections.IDataWithId<long>)x.Modification).Id == GetId (modification));
+      Assert.Multiple (() => {
+        Assert.That (modification.AnalysisStatus, Is.EqualTo (AnalysisStatus.DuplicatePending), "status");
+        Assert.That (modification.AnalysisSubModifications, Is.False, "no sub-modification");
+        Assert.That (modification.AnalysisCompletionOrder, Is.Null, "completion order");
+        Assert.That (modification.StatusPriority, Is.LessThan (modification.Priority), "priority");
+        Assert.That (ModelDAOHelper.DAOFactory.ModificationDAO.GetCompletion (modification), Is.EqualTo (1.0), "completion");
+        Assert.That (logs.Count (), Is.EqualTo (1), "only one log, even after several passes");
+        Assert.That (logs.All (x => x.Message.Contains (GetId (other).ToString ())), Is.True, "log with the id of the other modification");
+      });
+    }
+
+    /// <summary>
+    /// Set what happens while the modification that starts at T(5) waits for the one that starts at T(1)
+    /// </summary>
+    static void SetProgress (string progress)
+    {
+      switch (progress) {
+      case "noEventUntil7": // Same dynamic end, still unknown
+        NextEventExtension.KnownUntil = T7;
+        break;
+      case "eventAt6": // Same dynamic end, the first modification is completed
+        NextEventExtension.Events.Add (T7.AddHours (-1));
+        NextEventExtension.KnownUntil = T7;
+        break;
+      case "eventBefore5": // Different dynamic end, the first modification is completed, the second one is not known yet
+        NextEventExtension.Events.Add (T7.AddHours (-2.5));
+        NextEventExtension.KnownUntil = T7.AddHours (-2.25);
+        break;
+      default:
+        throw new ArgumentException ("Unknown progress", nameof (progress));
+      }
+    }
+
+    static DateTime T7 => UtcDateTime.From (2018, 10, 01, 15, 00, 00);
 
     static long GetId (IModification modification) => ((Lemoine.Collections.IDataWithId<long>)modification).Id;
 
@@ -156,6 +201,27 @@ namespace Lemoine.GDBPersistentClasses.UnitTests
         Assert.That (duplicate.IsWaitingOrNotCompleted (), Is.EqualTo (done.IsWaitingOrNotCompleted ()));
         Assert.That (duplicate.IsInError (), Is.EqualTo (done.IsInError ()));
         Assert.That (duplicate.GetDescription (), Is.Not.Empty);
+      });
+    }
+
+    /// <summary>
+    /// DuplicatePending must be considered the same way as Pending
+    /// </summary>
+    [Test]
+    public void TestStatusLikePending ()
+    {
+      var waiting = AnalysisStatus.DuplicatePending;
+      var pending = AnalysisStatus.Pending;
+      Assert.Multiple (() => {
+        Assert.That (waiting.IsWaiting (), Is.True);
+        Assert.That (pending.IsWaiting (), Is.True);
+        Assert.That (waiting.IsWaitingOrNotCompleted (), Is.True);
+        Assert.That (waiting.IsCompletedSuccessfully (), Is.EqualTo (pending.IsCompletedSuccessfully ()));
+        Assert.That (waiting.IsInProgress (), Is.EqualTo (pending.IsInProgress ()));
+        Assert.That (waiting.IsNew (), Is.EqualTo (pending.IsNew ()));
+        Assert.That (waiting.IsNotCompleted (), Is.EqualTo (pending.IsNotCompleted ()));
+        Assert.That (waiting.IsInError (), Is.EqualTo (pending.IsInError ()));
+        Assert.That (waiting.GetDescription (), Is.Not.Empty);
       });
     }
     #endregion // Status
@@ -247,17 +313,129 @@ namespace Lemoine.GDBPersistentClasses.UnitTests
 
     /// <summary>
     /// The events are not known yet at the start of the second modification,
-    /// so it is not known yet whether the dynamic end is the same
+    /// so it is not known yet whether the dynamic end is the same: wait for it
+    /// </summary>
+    [TestCase ("noEventUntil7", true)]
+    [TestCase ("eventAt6", true)]
+    [TestCase ("eventBefore5", false)]
+    public void TestTemplateWait (string progress, bool expectedDuplicate)
+    {
+      RunTest (() => {
+        var attended = GetTemplate (StateTemplate.Attended);
+        var unattended = GetTemplate (StateTemplate.Unattended);
+        var first = AddTemplate (R (1));
+        Analyze ();
+        var second = AddTemplate (R (5));
+        Analyze ();
+        CheckWaiting (second, first);
+
+        SetProgress (progress);
+        Analyze ();
+        if (expectedDuplicate) {
+          Assert.That (second.AnalysisStatus, Is.EqualTo (AnalysisStatus.Duplicate));
+          Assert.That (second.AnalysisSubModifications, Is.False);
+        }
+        else {
+          CheckNotDuplicate (second);
+        }
+        Assert.Multiple (() => {
+          Assert.That (first.AnalysisStatus,
+            Is.EqualTo (progress.Equals ("noEventUntil7") ? AnalysisStatus.PendingSubModifications : AnalysisStatus.Done));
+          Assert.That (GetTemplateAt (T (4)), Is.EqualTo (attended), "T(4)");
+          Assert.That (GetTemplateAt (T (4.75)), Is.EqualTo (progress.Equals ("eventBefore5") ? unattended : attended), "T(4.75)");
+          Assert.That (GetTemplateAt (T (5.5)), Is.EqualTo (attended), "T(5.5)");
+          Assert.That (GetTemplateAt (T (10)), Is.EqualTo (progress.Equals ("eventAt6") ? unattended : attended), "T(10)");
+        });
+      });
+    }
+
+    /// <summary>
+    /// A more recent modification that was applied during the wait must not be overwritten afterwards
     /// </summary>
     [Test]
-    public void TestTemplateNotKnownYet ()
+    public void TestTemplateWaitNewerModification ()
     {
       RunTest (() => {
         var first = AddTemplate (R (1));
         Analyze ();
         var second = AddTemplate (R (5));
         Analyze ();
+        CheckWaiting (second, first);
+        var newer = AddTemplate (R (7), StateTemplate.OnSite, dynamic: null);
+        Analyze ();
+        Assert.That (newer.AnalysisStatus.IsCompletedSuccessfully (), Is.True);
+
+        SetProgress ("eventBefore5");
+        Analyze ();
         CheckNotDuplicate (second);
+        Assert.Multiple (() => {
+          Assert.That (GetTemplateAt (T (4.75)), Is.EqualTo (GetTemplate (StateTemplate.Unattended)), "T(4.75)");
+          Assert.That (GetTemplateAt (T (6)), Is.EqualTo (GetTemplate (StateTemplate.Attended)), "T(6)");
+          Assert.That (GetTemplateAt (T (8)), Is.EqualTo (GetTemplate (StateTemplate.OnSite)), "T(8)");
+        });
+      });
+    }
+
+    /// <summary>
+    /// A third modification may be the duplicate of the one that waits
+    /// </summary>
+    [Test]
+    public void TestTemplateDuplicateOfWaiting ()
+    {
+      RunTest (() => {
+        var first = AddTemplate (R (1));
+        Analyze ();
+        var second = AddTemplate (R (5));
+        Analyze ();
+        var third = AddTemplate (R (5));
+        Analyze ();
+        CheckWaiting (second, first);
+        Assert.That (third.AnalysisStatus, Is.EqualTo (AnalysisStatus.Duplicate));
+
+        SetProgress ("eventBefore5");
+        Analyze ();
+        CheckNotDuplicate (second);
+        Assert.That (GetTemplateAt (T (6)), Is.EqualTo (GetTemplate (StateTemplate.Attended)));
+      });
+    }
+
+    /// <summary>
+    /// The detection is turned off during the wait: process the modification
+    /// </summary>
+    [Test]
+    public void TestTemplateWaitNotActiveAnyMore ()
+    {
+      RunTest (() => {
+        var first = AddTemplate (R (1));
+        Analyze ();
+        var second = AddTemplate (R (5));
+        Analyze ();
+        CheckWaiting (second, first);
+        Lemoine.Info.ConfigSet.ForceValue ("Analysis.DuplicateModification.Active", false);
+        Analyze ();
+        CheckNotDuplicate (second);
+      });
+    }
+
+    /// <summary>
+    /// The steps of the first call must not be skipped after the wait: the link operation is created
+    /// </summary>
+    [Test]
+    public void TestTemplateWaitLinkOperation ()
+    {
+      RunTest (() => {
+        GetTemplate (StateTemplate.Attended).LinkOperationDirection = LinkDirection.Left;
+        var first = AddTemplate (R (1));
+        Analyze ();
+        var second = AddTemplate (R (5));
+        Analyze ();
+        CheckWaiting (second, first);
+
+        // Note: the first modification is not completed because of its own link operation that waits for some data
+        Lemoine.Info.ConfigSet.ForceValue ("Analysis.DuplicateModification.Active", false);
+        Analyze ();
+        CheckNotDuplicate (second);
+        Assert.That (second.SubModifications.OfType<ILinkOperation> ().Count (), Is.EqualTo (1));
       });
     }
 
@@ -463,22 +641,72 @@ namespace Lemoine.GDBPersistentClasses.UnitTests
     /// The same modification twice, or a later start before the hint of the dynamic end:
     /// only one reason proposal must be created
     /// </summary>
-    [TestCase (1, false)]
-    [TestCase (2, false)]
-    [TestCase (1, true)]
-    [TestCase (2, true)]
-    public void TestReasonDuplicate (int secondStart, bool manual)
+    [TestCase (1)]
+    [TestCase (2)]
+    public void TestReasonDuplicate (int secondStart)
     {
       RunTest (() => {
         CreateReasonData ();
-        var first = AddReason (R (1), manual);
+        var first = AddReason (R (1));
         Analyze ();
-        var second = AddReason (R (secondStart), manual);
+        var second = AddReason (R (secondStart));
         Analyze ();
         CheckDuplicate (second, first);
         Assert.Multiple (() => {
           Assert.That (ModelDAOHelper.DAOFactory.ReasonProposalDAO.Get (first)?.DateTimeRange.Lower.Value, Is.EqualTo (T (1)));
           Assert.That (ModelDAOHelper.DAOFactory.ReasonProposalDAO.Get (second), Is.Null);
+        });
+      });
+    }
+
+    /// <summary>
+    /// The manual reasons are always processed, whichever their dynamic end is
+    /// </summary>
+    [TestCase (1)]
+    [TestCase (2)]
+    [TestCase (5)]
+    public void TestReasonManualNeverDuplicate (int secondStart)
+    {
+      RunTest (() => {
+        CreateReasonData ();
+        AddReason (R (1), manual: true);
+        Analyze ();
+        var second = AddReason (R (secondStart), manual: true);
+        Analyze ();
+        CheckNotDuplicate (second);
+      });
+    }
+
+    /// <summary>
+    /// It is not known yet whether the dynamic end is the same: wait for it
+    /// and create a second reason proposal only if it is different
+    /// </summary>
+    [TestCase ("noEventUntil7", true)]
+    [TestCase ("eventAt6", true)]
+    [TestCase ("eventBefore5", false)]
+    public void TestReasonWait (string progress, bool expectedDuplicate)
+    {
+      RunTest (() => {
+        CreateReasonData ();
+        var first = AddReason (R (1));
+        Analyze ();
+        var second = AddReason (R (5));
+        Analyze ();
+        CheckWaiting (second, first);
+        Assert.That (ModelDAOHelper.DAOFactory.ReasonProposalDAO.Get (second), Is.Null);
+
+        ModelDAOHelper.DAOFactory.MachineStatusDAO.FindById (m_machine.Id).ReasonSlotEnd = T (6.5);
+        SetProgress (progress);
+        Analyze ();
+        if (expectedDuplicate) {
+          Assert.That (second.AnalysisStatus, Is.EqualTo (AnalysisStatus.Duplicate));
+        }
+        else {
+          CheckNotDuplicate (second);
+        }
+        Assert.Multiple (() => {
+          Assert.That (ModelDAOHelper.DAOFactory.ReasonProposalDAO.Get (first)?.DateTimeRange.Lower.Value, Is.EqualTo (T (1)));
+          Assert.That (ModelDAOHelper.DAOFactory.ReasonProposalDAO.Get (second), expectedDuplicate ? Is.Null : Is.Not.Null);
         });
       });
     }
@@ -503,7 +731,6 @@ namespace Lemoine.GDBPersistentClasses.UnitTests
     /// <summary>
     /// The second modification is not equivalent
     /// </summary>
-    [TestCase ("notKnownYet")]
     [TestCase ("eventInBetween")]
     [TestCase ("earlierStart")]
     [TestCase ("reason")]
@@ -523,9 +750,6 @@ namespace Lemoine.GDBPersistentClasses.UnitTests
 
         IReasonMachineAssociation second;
         switch (difference) {
-        case "notKnownYet":
-          second = AddReason (R (5));
-          break;
         case "eventInBetween":
           NextEventExtension.Events.Add (T (2.5));
           second = AddReason (R (3));
@@ -567,18 +791,18 @@ namespace Lemoine.GDBPersistentClasses.UnitTests
     }
 
     /// <summary>
-    /// Another manual reason was set in the mean time: the third modification must restore the first one
+    /// Another reason with the same score was set in the mean time: the third modification must restore the first one
     /// </summary>
     [Test]
-    public void TestReasonManualOverwrittenInBetween ()
+    public void TestReasonOverwrittenInBetween ()
     {
       RunTest (() => {
         CreateReasonData ();
-        AddReason (R (1), manual: true);
+        AddReason (R (1));
         Analyze ();
-        AddReason (R (2, 3), manual: true, reasonId: 4, dynamic: null);
+        AddReason (R (2, 3), reasonId: 4, dynamic: null);
         Analyze ();
-        var third = AddReason (R (2), manual: true);
+        var third = AddReason (R (2));
         Analyze ();
         CheckNotDuplicate (third);
       });

@@ -608,14 +608,8 @@ namespace Lemoine.GDBPersistentClasses
         return;
       }
 
-      if ((AnalysisStatus.New == this.AnalysisStatus) && (null == this.Parent)) { // First call
-        var equivalentModification = FindEquivalentBeingProcessed ();
-        if (null != equivalentModification) {
-          if (GetLogger ().IsInfoEnabled) {
-            GetLogger ().Info ($"MakeAnalysis: modification id={this.Id} is a duplicate of {equivalentModification.Id} that is being processed");
-          }
-          AddAnalysisLog (LogLevel.INFO, $"Duplicate of the modification {equivalentModification.Id} that is being processed");
-          MarkAsDuplicate ();
+      if (DuplicateModification.IsNotStartedRoot (this)) { // First call, or it was only waiting for another modification
+        if (CheckDuplicate ()) {
           return;
         }
 
@@ -773,22 +767,51 @@ namespace Lemoine.GDBPersistentClasses
     }
 
     /// <summary>
-    /// Get a modification that is already being processed and that is equivalent to this root modification with a dynamic time
+    /// Check if this root modification with a dynamic time is equivalent to another one that is already being processed.
+    ///
+    /// If it is, mark it as Duplicate. If this is not known yet, mark it as DuplicatePending to check it again later
     /// </summary>
-    /// <returns>null if there is none</returns>
-    ReasonMachineAssociation FindEquivalentBeingProcessed ()
+    /// <returns>true if this modification must not be processed now</returns>
+    bool CheckDuplicate ()
     {
-      if ((string.IsNullOrEmpty (this.DynamicStart) && string.IsNullOrEmpty (this.DynamicEnd))
+      var (equivalence, other) = FindEquivalent ();
+      switch (equivalence) {
+      case DynamicTimeEquivalence.Yes:
+        if (GetLogger ().IsInfoEnabled) {
+          GetLogger ().Info ($"CheckDuplicate: modification id={this.Id} is a duplicate of {other.Id}");
+        }
+        AddAnalysisLog (LogLevel.INFO, $"Duplicate of the modification {other.Id}");
+        MarkAsDuplicate ();
+        return true;
+      case DynamicTimeEquivalence.Pending:
+        if (AnalysisStatus.DuplicatePending != this.AnalysisStatus) { // Log it only once
+          if (GetLogger ().IsInfoEnabled) {
+            GetLogger ().Info ($"CheckDuplicate: modification id={this.Id} may be a duplicate of {other.Id} => wait");
+          }
+          AddAnalysisLog (LogLevel.INFO, $"Potential duplicate of the modification {other.Id} that is being processed: wait");
+        }
+        MarkAsDuplicatePending ();
+        return true;
+      default:
+        return false;
+      }
+    }
+
+    (DynamicTimeEquivalence Equivalence, ReasonMachineAssociation Modification) FindEquivalent ()
+    {
+      // Note: the manual reasons are always processed, in the order of their creation:
+      // the last one replaces the previous ones
+      if (this.Kind.IsManual ()
+        || (string.IsNullOrEmpty (this.DynamicStart) && string.IsNullOrEmpty (this.DynamicEnd))
         || !this.Begin.HasValue
         || !DuplicateModification.IsActive ()) {
-        return null;
+        return (DynamicTimeEquivalence.No, null);
       }
 
-      return DuplicateModification.FindBeingProcessed (this)
-        .FirstOrDefault (x => HasSameParameters (x)
-          && !IsOverwrittenBeforeThis (x)
-          && DuplicateModification.AreDynamicTimesEquivalent (this.Machine, this.DynamicStart, this.DynamicEnd,
-            x.DynamicTimeRange, this.DynamicTimeRange));
+      return DuplicateModification.FindEquivalent (this, x => HasSameParameters (x) && !IsOverwrittenBeforeThis (x)
+        ? DuplicateModification.AreDynamicTimesEquivalent (this.Machine, this.DynamicStart, this.DynamicEnd,
+            x.DynamicTimeRange, this.DynamicTimeRange)
+        : DynamicTimeEquivalence.No);
     }
 
     /// <summary>
@@ -812,10 +835,9 @@ namespace Lemoine.GDBPersistentClasses
     bool IsOverwrittenBeforeThis (ReasonMachineAssociation other)
       => DuplicateModification
       .FindBetween<ReasonMachineAssociation> (this.Machine, other.Id, this.Id, new UtcDateTimeRange (other.Begin, this.Range.Upper))
+      .Where (x => (AnalysisStatus.DuplicatePending != x.AnalysisStatus) || !HasSameParameters (x)) // Else not applied yet, and same reason
       .Any (x => x.Kind.HasFlag (ReasonMachineAssociationKind.Reset)
-        || (this.Kind.IsManual ()
-          ? x.Kind.IsManual ()
-          : (!x.Kind.IsManual () && (x.OptionalReasonScore == this.OptionalReasonScore) && (x.Reason?.Id != this.Reason?.Id))));
+        || (!x.Kind.IsManual () && (x.OptionalReasonScore == this.OptionalReasonScore) && (x.Reason?.Id != this.Reason?.Id)));
 
     void MakeAnalysisReset ()
     {

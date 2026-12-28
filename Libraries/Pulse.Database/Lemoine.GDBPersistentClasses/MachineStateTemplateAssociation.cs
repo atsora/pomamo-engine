@@ -459,10 +459,19 @@ namespace Lemoine.GDBPersistentClasses
       }
 
       var mainModificationId = (this.MainModification ?? this).Id;
+      // Note: if the root modification waited before it was processed (see AnalysisStatus.DuplicatePending),
+      // the main modification may have been created after some associations that are more recent than the root
+      // and that were already applied. They have the priority too
       var laterAssociations = ModelDAOHelper.DAOFactory.MachineStateTemplateAssociationDAO
-        .FindLaterMainAssociations (this.Machine, mainModificationId, range);
+        .FindLaterMainAssociations (this.Machine, ((IDataWithId<long>)GetRootModification ()).Id, range);
       var restrictedRange = range;
       foreach (var laterAssociation in laterAssociations) {
+        if ((((IDataWithId<long>)laterAssociation).Id < mainModificationId) && DuplicateModification.IsNotStartedRoot (laterAssociation)) {
+          if (log.IsDebugEnabled) {
+            log.Debug ($"RestrictBeforeLaterAssociations: skip the later association {laterAssociation.Id} that is not applied yet, it will be applied afterwards");
+          }
+          continue;
+        }
         if (IsDuplicateOrPotentialDuplicate (laterAssociation)) {
           if (log.IsDebugEnabled) {
             log.Debug ($"RestrictBeforeLaterAssociations: skip the later association {laterAssociation.Id} that is or may be a duplicate");
@@ -485,6 +494,15 @@ namespace Lemoine.GDBPersistentClasses
       return restrictedRange;
     }
 
+    IModification GetRootModification ()
+    {
+      IModification root = this;
+      while (null != root.Parent) {
+        root = root.Parent;
+      }
+      return root;
+    }
+
     /// <summary>
     /// Check if a later association is a duplicate, or if it may become a duplicate of the root of this modification
     /// once it is processed, because it only differs by a later start.
@@ -497,15 +515,11 @@ namespace Lemoine.GDBPersistentClasses
       if (AnalysisStatus.Duplicate == laterAssociation.AnalysisStatus) {
         return true;
       }
-      if ((AnalysisStatus.New != laterAssociation.AnalysisStatus) || !DuplicateModification.IsActive ()) {
+      if (!DuplicateModification.IsNotStartedRoot (laterAssociation) || !DuplicateModification.IsActive ()) {
         return false;
       }
 
-      IModification root = this;
-      while (null != root.Parent) {
-        root = root.Parent;
-      }
-      return (GetRealModification (root) is MachineStateTemplateAssociation rootAssociation)
+      return (GetRealModification (GetRootModification ()) is MachineStateTemplateAssociation rootAssociation)
         && (laterAssociation is MachineStateTemplateAssociation later)
         && later.HasDynamicTime ()
         && later.HasSameParameters (rootAssociation)
@@ -513,20 +527,46 @@ namespace Lemoine.GDBPersistentClasses
     }
 
     /// <summary>
-    /// Get a modification that is already being processed and that is equivalent to this root modification with a dynamic time
+    /// Check if this root modification with a dynamic time is equivalent to another one that is already being processed.
+    ///
+    /// If it is, mark it as Duplicate. If this is not known yet, mark it as DuplicatePending to check it again later
     /// </summary>
-    /// <returns>null if there is none</returns>
-    MachineStateTemplateAssociation FindEquivalentBeingProcessed ()
+    /// <returns>true if this modification must not be processed now</returns>
+    bool CheckDuplicate ()
+    {
+      var (equivalence, other) = FindEquivalent ();
+      switch (equivalence) {
+      case DynamicTimeEquivalence.Yes:
+        if (log.IsInfoEnabled) {
+          log.Info ($"CheckDuplicate: modification id={this.Id} is a duplicate of {other.Id}");
+        }
+        AddAnalysisLog (LogLevel.INFO, $"Duplicate of the modification {other.Id}");
+        MarkAsDuplicate ();
+        return true;
+      case DynamicTimeEquivalence.Pending:
+        if (AnalysisStatus.DuplicatePending != this.AnalysisStatus) { // Log it only once
+          if (log.IsInfoEnabled) {
+            log.Info ($"CheckDuplicate: modification id={this.Id} may be a duplicate of {other.Id} => wait");
+          }
+          AddAnalysisLog (LogLevel.INFO, $"Potential duplicate of the modification {other.Id} that is being processed: wait");
+        }
+        MarkAsDuplicatePending ();
+        return true;
+      default:
+        return false;
+      }
+    }
+
+    (DynamicTimeEquivalence Equivalence, MachineStateTemplateAssociation Modification) FindEquivalent ()
     {
       if (!HasDynamicTime () || !this.Begin.HasValue || !DuplicateModification.IsActive ()) {
-        return null;
+        return (DynamicTimeEquivalence.No, null);
       }
 
-      return DuplicateModification.FindBeingProcessed (this)
-        .FirstOrDefault (x => HasSameParameters (x)
-          && !IsOverwrittenBeforeThis (x)
-          && DuplicateModification.AreDynamicTimesEquivalent (this.Machine, this.DynamicStart, GetEffectiveDynamicEnd (),
-            x.DynamicTimeRange, this.DynamicTimeRange));
+      return DuplicateModification.FindEquivalent (this, x => HasSameParameters (x) && !IsOverwrittenBeforeThis (x)
+        ? DuplicateModification.AreDynamicTimesEquivalent (this.Machine, this.DynamicStart, GetEffectiveDynamicEnd (),
+            x.DynamicTimeRange, this.DynamicTimeRange)
+        : DynamicTimeEquivalence.No);
     }
 
     /// <summary>
@@ -562,7 +602,8 @@ namespace Lemoine.GDBPersistentClasses
     {
       var range = new UtcDateTimeRange (other.Begin, this.Range.Upper);
       return DuplicateModification
-        .FindBetween<MachineStateTemplateAssociation> (this.Machine, other.Id, this.Id, range).Any ()
+        .FindBetween<MachineStateTemplateAssociation> (this.Machine, other.Id, this.Id, range)
+        .Any (x => (AnalysisStatus.DuplicatePending != x.AnalysisStatus) || !HasSameParameters (x)) // Else not applied yet, and same machine state template
         || DuplicateModification
         .FindBetween<MachineObservationStateAssociation> (this.Machine, other.Id, this.Id, range).Any ();
     }
@@ -605,19 +646,12 @@ namespace Lemoine.GDBPersistentClasses
         }
       }
 
-      if ((AnalysisStatus.New == this.AnalysisStatus) && (null == this.Parent)) {
-        var equivalentModification = FindEquivalentBeingProcessed ();
-        if (null != equivalentModification) {
-          if (log.IsInfoEnabled) {
-            log.Info ($"MakeAnalysis: modification id={this.Id} is a duplicate of {equivalentModification.Id} that is being processed");
-          }
-          AddAnalysisLog (LogLevel.INFO, $"Duplicate of the modification {equivalentModification.Id} that is being processed");
-          MarkAsDuplicate ();
-          return;
-        }
+      var isNotStartedRoot = DuplicateModification.IsNotStartedRoot (this);
+      if (isNotStartedRoot && CheckDuplicate ()) {
+        return;
       }
 
-      if ((AnalysisStatus.New == this.AnalysisStatus) && (null == this.Parent)
+      if (isNotStartedRoot
         && (null != this.MachineStateTemplate) && (LinkDirection.None != this.MachineStateTemplate.LinkOperationDirection)) {
         // Create the associated link operation modification if applicable (not on a sub-modification)
         IMonitoredMachine monitoredMachine = ModelDAOHelper.DAOFactory.MonitoredMachineDAO
