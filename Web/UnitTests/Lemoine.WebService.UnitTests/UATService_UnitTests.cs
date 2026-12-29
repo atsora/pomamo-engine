@@ -1475,7 +1475,7 @@ namespace Lemoine.WebService.UnitTests
             new GetMachineObservationStateSelectionService ().GetWithoutCache (getMachineObservationStateSelection) as IList<MachineObservationStateDTO>;
 
           Assert.That (getMachineObservationStateSelectionResponse, Is.Not.Null, "No GetMachineObservationStateSelection response");
-          Assert.That (getMachineObservationStateSelectionResponse, Has.Count.EqualTo (14), "Bad number of machine observation states");
+          Assert.That (getMachineObservationStateSelectionResponse, Has.Count.EqualTo (15), "Bad number of machine observation states");
 
         } finally {
           transaction.Rollback();
