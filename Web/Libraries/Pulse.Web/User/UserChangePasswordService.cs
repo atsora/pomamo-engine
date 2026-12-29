@@ -71,7 +71,7 @@ namespace Pulse.Web.User
           return new ErrorDTO ("No user with the specified login", ErrorStatus.WrongRequestParameter);
         }
 
-        if (!string.Equals (user.Password, oldPassword)) {
+        if (!IsOldPasswordValid (oldPassword, user.Password)) {
           log.Error ($"UpdatePasswordAsync: old password was invalid");
           transaction.Commit ();
           return new ErrorDTO ("Invalid old password", ErrorStatus.WrongRequestParameter);
@@ -83,6 +83,22 @@ namespace Pulse.Web.User
         transaction.Commit ();
         return new OkDTO ("The password was successfully updated");
       }
+    }
+
+    /// <summary>
+    /// Check the old password, considering the stored password is hashed when a salt is configured
+    ///
+    /// A user without any password yet can still set one
+    /// </summary>
+    /// <param name="oldPassword"></param>
+    /// <param name="storedPassword"></param>
+    /// <returns></returns>
+    static bool IsOldPasswordValid (string oldPassword, string storedPassword)
+    {
+      if (string.IsNullOrEmpty (oldPassword) || string.IsNullOrEmpty (storedPassword)) {
+        return string.Equals (oldPassword, storedPassword);
+      }
+      return Lemoine.Model.Password.IsMatch (oldPassword, storedPassword);
     }
   }
 }
