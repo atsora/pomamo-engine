@@ -70,7 +70,7 @@ namespace Lemoine.Alert.UnitTests
                        "<MonitoredMachine Id=\"1\" Name=\"MACHINE_A17\"><MonitoringType TranslationKey=\"MonitoringTypeMonitored\" Display=\"Monitored\" Id=\"2\" />" +
                        "</MonitoredMachine>" +
                        "<MachineMode TranslationKey=\"MachineModeInactive\" Display=\"Inactive\" Running=\"false\" AutoSequence=\"false\" />" +
-                       "<MachineObservationState TranslationKey=\"MachineObservationStateAttended\" Display=\"Machine ON with operator (attended)\" UserRequired=\"true\" ShiftRequired=\"false\" OnSite=\"true\" IsProduction=\"true\" />" +
+                       "<MachineObservationState TranslationKey=\"MachineObservationStateAttended\" Display=\"Machine ON with operator (attended)\" UserRequired=\"true\" ShiftRequired=\"false\" OnSite=\"true\" IsProduction=\"true\" IsSetup=\"false\" />" +
                        "</Event>";
         Assert.That (result [1], Has.Length.EqualTo (expected.Length));
         IEventLongPeriod ev1 = ModelDAOHelper.ModelFactory

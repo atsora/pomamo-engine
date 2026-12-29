@@ -60,7 +60,7 @@ namespace Lemoine.Plugin.DynamicTime.UnitTests
           var pluginsLoader = new PluginsLoader (assemblyLoader);
           var nhibernatePluginsLoader = new NHibernatePluginsLoader (assemblyLoader);
           var extensionsProvider = new ExtensionsProvider (ModelDAOHelper.DAOFactory, pluginFilter, Pulse.Extensions.Business.ExtensionInterfaceProvider.GetInterfaceProviders (), pluginsLoader, nhibernatePluginsLoader);
-          Lemoine.Extensions.ExtensionManager.Initialize (extensionsProvider);
+          Lemoine.Extensions.ExtensionManager.Initialize (extensionsProvider, force: true);
 
           // Reference data
           IMonitoredMachine machine = ModelDAOHelper.DAOFactory.MonitoredMachineDAO
@@ -145,7 +145,7 @@ namespace Lemoine.Plugin.DynamicTime.UnitTests
           var pluginsLoader = new PluginsLoader (assemblyLoader);
           var nhibernatePluginsLoader = new NHibernatePluginsLoader (assemblyLoader);
           var extensionsProvider = new ExtensionsProvider (ModelDAOHelper.DAOFactory, pluginFilter, Pulse.Extensions.Business.ExtensionInterfaceProvider.GetInterfaceProviders (), pluginsLoader, nhibernatePluginsLoader);
-          Lemoine.Extensions.ExtensionManager.Initialize (extensionsProvider);
+          Lemoine.Extensions.ExtensionManager.Initialize (extensionsProvider, force: true);
 
           // Reference data
           IMonitoredMachine machine = ModelDAOHelper.DAOFactory.MonitoredMachineDAO
@@ -222,7 +222,7 @@ namespace Lemoine.Plugin.DynamicTime.UnitTests
           var pluginsLoader = new PluginsLoader (assemblyLoader);
           var nhibernatePluginsLoader = new NHibernatePluginsLoader (assemblyLoader);
           var extensionsProvider = new ExtensionsProvider (ModelDAOHelper.DAOFactory, pluginFilter, Pulse.Extensions.Business.ExtensionInterfaceProvider.GetInterfaceProviders (), pluginsLoader, nhibernatePluginsLoader);
-          Lemoine.Extensions.ExtensionManager.Initialize (extensionsProvider);
+          Lemoine.Extensions.ExtensionManager.Initialize (extensionsProvider, force: true);
 
           // Reference data
           IMonitoredMachine machine = ModelDAOHelper.DAOFactory.MonitoredMachineDAO
@@ -313,7 +313,7 @@ namespace Lemoine.Plugin.DynamicTime.UnitTests
           var pluginsLoader = new PluginsLoader (assemblyLoader);
           var nhibernatePluginsLoader = new NHibernatePluginsLoader (assemblyLoader);
           var extensionsProvider = new ExtensionsProvider (ModelDAOHelper.DAOFactory, pluginFilter, Pulse.Extensions.Business.ExtensionInterfaceProvider.GetInterfaceProviders (), pluginsLoader, nhibernatePluginsLoader);
-          Lemoine.Extensions.ExtensionManager.Initialize (extensionsProvider);
+          Lemoine.Extensions.ExtensionManager.Initialize (extensionsProvider, force: true);
 
           // Reference data
           IMonitoredMachine machine = ModelDAOHelper.DAOFactory.MonitoredMachineDAO
@@ -398,7 +398,7 @@ namespace Lemoine.Plugin.DynamicTime.UnitTests
           var pluginsLoader = new PluginsLoader (assemblyLoader);
           var nhibernatePluginsLoader = new NHibernatePluginsLoader (assemblyLoader);
           var extensionsProvider = new ExtensionsProvider (ModelDAOHelper.DAOFactory, pluginFilter, Pulse.Extensions.Business.ExtensionInterfaceProvider.GetInterfaceProviders (), pluginsLoader, nhibernatePluginsLoader);
-          Lemoine.Extensions.ExtensionManager.Initialize (extensionsProvider);
+          Lemoine.Extensions.ExtensionManager.Initialize (extensionsProvider, force: true);
 
           // Reference data
           IMonitoredMachine machine = ModelDAOHelper.DAOFactory.MonitoredMachineDAO
@@ -480,7 +480,7 @@ namespace Lemoine.Plugin.DynamicTime.UnitTests
           var pluginsLoader = new PluginsLoader (assemblyLoader);
           var nhibernatePluginsLoader = new NHibernatePluginsLoader (assemblyLoader);
           var extensionsProvider = new ExtensionsProvider (ModelDAOHelper.DAOFactory, pluginFilter, Pulse.Extensions.Business.ExtensionInterfaceProvider.GetInterfaceProviders (), pluginsLoader, nhibernatePluginsLoader);
-          Lemoine.Extensions.ExtensionManager.Initialize (extensionsProvider);
+          Lemoine.Extensions.ExtensionManager.Initialize (extensionsProvider, force: true);
 
           // Reference data
           IMonitoredMachine machine = ModelDAOHelper.DAOFactory.MonitoredMachineDAO
@@ -557,7 +557,7 @@ namespace Lemoine.Plugin.DynamicTime.UnitTests
           var pluginsLoader = new PluginsLoader (assemblyLoader);
           var nhibernatePluginsLoader = new NHibernatePluginsLoader (assemblyLoader);
           var extensionsProvider = new ExtensionsProvider (ModelDAOHelper.DAOFactory, pluginFilter, Pulse.Extensions.Business.ExtensionInterfaceProvider.GetInterfaceProviders (), pluginsLoader, nhibernatePluginsLoader);
-          Lemoine.Extensions.ExtensionManager.Initialize (extensionsProvider);
+          Lemoine.Extensions.ExtensionManager.Initialize (extensionsProvider, force: true);
 
           // Reference data
           IMonitoredMachine machine = ModelDAOHelper.DAOFactory.MonitoredMachineDAO
@@ -648,7 +648,7 @@ namespace Lemoine.Plugin.DynamicTime.UnitTests
           var pluginsLoader = new PluginsLoader (assemblyLoader);
           var nhibernatePluginsLoader = new NHibernatePluginsLoader (assemblyLoader);
           var extensionsProvider = new ExtensionsProvider (ModelDAOHelper.DAOFactory, pluginFilter, Pulse.Extensions.Business.ExtensionInterfaceProvider.GetInterfaceProviders (), pluginsLoader, nhibernatePluginsLoader);
-          Lemoine.Extensions.ExtensionManager.Initialize (extensionsProvider);
+          Lemoine.Extensions.ExtensionManager.Initialize (extensionsProvider, force: true);
 
           // Reference data
           IMonitoredMachine machine = ModelDAOHelper.DAOFactory.MonitoredMachineDAO

@@ -425,6 +425,17 @@ namespace Lemoine.Plugin.NGoodCyclesIsProduction
       return m_monitoredMachine;
     }
 
+    /// <summary>
+    /// <see cref="IDynamicTimeExtension"/>
+    ///
+    /// The maximum duration is relative to the start: compare only the known results
+    /// </summary>
+    /// <param name="range1"></param>
+    /// <param name="range2"></param>
+    /// <returns></returns>
+    public DynamicTimeEquivalence AreEquivalent (UtcDateTimeRange range1, UtcDateTimeRange range2)
+      => Lemoine.Business.DynamicTimes.DynamicTime.AreEquivalentByResult (this, range1, range2);
+
     public TimeSpan GetCacheTimeout (IDynamicTimeResponse data)
     {
       if (data.Final.HasValue || data.NoData) { // This is known...

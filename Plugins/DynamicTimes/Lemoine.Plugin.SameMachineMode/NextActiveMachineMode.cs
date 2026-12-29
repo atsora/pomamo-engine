@@ -210,6 +210,17 @@ namespace Lemoine.Plugin.SameMachineMode
       return (null != nextFact);
     }
 
+    /// <summary>
+    /// <see cref="IDynamicTimeExtension"/>
+    ///
+    /// This is the next event after the start, it does not depend on the start itself
+    /// </summary>
+    /// <param name="range1"></param>
+    /// <param name="range2"></param>
+    /// <returns></returns>
+    public DynamicTimeEquivalence AreEquivalent (UtcDateTimeRange range1, UtcDateTimeRange range2)
+      => Lemoine.Business.DynamicTimes.DynamicTime.AreEquivalentByHint (this, range1, range2);
+
     public TimeSpan GetCacheTimeout (IDynamicTimeResponse data)
     {
       if (data.Final.HasValue || data.NoData) {

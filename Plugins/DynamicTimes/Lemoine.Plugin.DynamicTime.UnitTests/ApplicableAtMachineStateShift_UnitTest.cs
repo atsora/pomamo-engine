@@ -72,6 +72,9 @@ namespace Lemoine.Plugin.DynamicTime.UnitTests
       };
     }
 
+    public DynamicTimeEquivalence AreEquivalent (UtcDateTimeRange range1, UtcDateTimeRange range2)
+      => Lemoine.Business.DynamicTimes.DynamicTime.AreEquivalentByHint (this, range1, range2);
+
     public TimeSpan GetCacheTimeout (IDynamicTimeResponse data)
     {
       return TimeSpan.FromTicks (0);
@@ -114,7 +117,7 @@ namespace Lemoine.Plugin.DynamicTime.UnitTests
           var pluginsLoader = new PluginsLoader (assemblyLoader);
           var nhibernatePluginsLoader = new DummyPluginsLoader ();
           var extensionsProvider = new ExtensionsProvider (ModelDAOHelper.DAOFactory, pluginFilter, Pulse.Extensions.Business.ExtensionInterfaceProvider.GetInterfaceProviders (), pluginsLoader, nhibernatePluginsLoader);
-          Lemoine.Extensions.ExtensionManager.Initialize (extensionsProvider);
+          Lemoine.Extensions.ExtensionManager.Initialize (extensionsProvider, force: true);
 
           Lemoine.Extensions.ExtensionManager.Add (typeof (DynamicEndExtensionB));
 

@@ -9,6 +9,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Xml.Serialization;
 
+using Lemoine.Collections;
 using Lemoine.Database.Persistent;
 using Lemoine.Model;
 using Lemoine.ModelDAO;
@@ -458,10 +459,25 @@ namespace Lemoine.GDBPersistentClasses
       }
 
       var mainModificationId = (this.MainModification ?? this).Id;
+      // Note: if the root modification waited before it was processed (see AnalysisStatus.DuplicatePending),
+      // the main modification may have been created after some associations that are more recent than the root
+      // and that were already applied. They have the priority too
       var laterAssociations = ModelDAOHelper.DAOFactory.MachineStateTemplateAssociationDAO
-        .FindLaterMainAssociations (this.Machine, mainModificationId, range);
+        .FindLaterMainAssociations (this.Machine, ((IDataWithId<long>)GetRootModification ()).Id, range);
       var restrictedRange = range;
       foreach (var laterAssociation in laterAssociations) {
+        if ((((IDataWithId<long>)laterAssociation).Id < mainModificationId) && DuplicateModification.IsNotStartedRoot (laterAssociation)) {
+          if (log.IsDebugEnabled) {
+            log.Debug ($"RestrictBeforeLaterAssociations: skip the later association {laterAssociation.Id} that is not applied yet, it will be applied afterwards");
+          }
+          continue;
+        }
+        if (IsDuplicateOrPotentialDuplicate (laterAssociation)) {
+          if (log.IsDebugEnabled) {
+            log.Debug ($"RestrictBeforeLaterAssociations: skip the later association {laterAssociation.Id} that is or may be a duplicate");
+          }
+          continue;
+        }
         if (Bound.Compare<DateTime> (laterAssociation.Begin, restrictedRange.Lower) <= 0) {
           if (log.IsDebugEnabled) {
             log.Debug ($"RestrictBeforeLaterAssociations: the later association {laterAssociation.Id} covers the start of {range} => empty");
@@ -476,6 +492,120 @@ namespace Lemoine.GDBPersistentClasses
         log.Debug ($"RestrictBeforeLaterAssociations: {range} restricted to {restrictedRange} because of a later association");
       }
       return restrictedRange;
+    }
+
+    IModification GetRootModification ()
+    {
+      IModification root = this;
+      while (null != root.Parent) {
+        root = root.Parent;
+      }
+      return root;
+    }
+
+    /// <summary>
+    /// Check if a later association is a duplicate, or if it may become a duplicate of the root of this modification
+    /// once it is processed, because it only differs by a later start.
+    ///
+    /// Nothing is applied for a duplicate, so it must not restrict the range of this modification.
+    /// If a potential duplicate finally isn't one, it is applied afterwards, when it is processed
+    /// </summary>
+    bool IsDuplicateOrPotentialDuplicate (IMachineStateTemplateAssociation laterAssociation)
+    {
+      if (AnalysisStatus.Duplicate == laterAssociation.AnalysisStatus) {
+        return true;
+      }
+      if (!DuplicateModification.IsNotStartedRoot (laterAssociation) || !DuplicateModification.IsActive ()) {
+        return false;
+      }
+
+      return (GetRealModification (GetRootModification ()) is MachineStateTemplateAssociation rootAssociation)
+        && (laterAssociation is MachineStateTemplateAssociation later)
+        && later.HasDynamicTime ()
+        && later.HasSameParameters (rootAssociation)
+        && (Bound.Compare<DateTime> (rootAssociation.Begin, later.Begin) <= 0);
+    }
+
+    /// <summary>
+    /// Check if this root modification with a dynamic time is equivalent to another one that is already being processed.
+    ///
+    /// If it is, mark it as Duplicate. If this is not known yet, mark it as DuplicatePending to check it again later
+    /// </summary>
+    /// <returns>true if this modification must not be processed now</returns>
+    bool CheckDuplicate ()
+    {
+      var (equivalence, other) = FindEquivalent ();
+      switch (equivalence) {
+      case DynamicTimeEquivalence.Yes:
+        if (log.IsInfoEnabled) {
+          log.Info ($"CheckDuplicate: modification id={this.Id} is a duplicate of {other.Id}");
+        }
+        AddAnalysisLog (LogLevel.INFO, $"Duplicate of the modification {other.Id}");
+        MarkAsDuplicate ();
+        return true;
+      case DynamicTimeEquivalence.Pending:
+        if (AnalysisStatus.DuplicatePending != this.AnalysisStatus) { // Log it only once
+          if (log.IsInfoEnabled) {
+            log.Info ($"CheckDuplicate: modification id={this.Id} may be a duplicate of {other.Id} => wait");
+          }
+          AddAnalysisLog (LogLevel.INFO, $"Potential duplicate of the modification {other.Id} that is being processed: wait");
+        }
+        MarkAsDuplicatePending ();
+        return true;
+      default:
+        return false;
+      }
+    }
+
+    (DynamicTimeEquivalence Equivalence, MachineStateTemplateAssociation Modification) FindEquivalent ()
+    {
+      if (!HasDynamicTime () || !this.Begin.HasValue || !DuplicateModification.IsActive ()) {
+        return (DynamicTimeEquivalence.No, null);
+      }
+
+      return DuplicateModification.FindEquivalent (this, x => HasSameParameters (x) && !IsOverwrittenBeforeThis (x)
+        ? DuplicateModification.AreDynamicTimesEquivalent (this.Machine, this.DynamicStart, GetEffectiveDynamicEnd (),
+            x.DynamicTimeRange, this.DynamicTimeRange)
+        : DynamicTimeEquivalence.No);
+    }
+
+    /// <summary>
+    /// Dynamic end, considering the one of the machine state template if the association has no end
+    /// </summary>
+    string GetEffectiveDynamicEnd ()
+      => (!this.End.HasValue && string.IsNullOrEmpty (this.DynamicEnd))
+      ? this.MachineStateTemplate.DynamicEnd
+      : this.DynamicEnd;
+
+    bool HasDynamicTime ()
+      => !string.IsNullOrEmpty (this.DynamicStart) || !string.IsNullOrEmpty (GetEffectiveDynamicEnd ());
+
+    /// <summary>
+    /// Are all the parameters the same, except the start?
+    /// </summary>
+    bool HasSameParameters (MachineStateTemplateAssociation other)
+      => DuplicateModification.AreCommonParametersEqual (this, other)
+      && (this.MachineStateTemplate?.Id == other.MachineStateTemplate?.Id)
+      && DuplicateModification.AreTextsEqual (this.DynamicStart, other.DynamicStart)
+      && DuplicateModification.AreTextsEqual (GetEffectiveDynamicEnd (), other.GetEffectiveDynamicEnd ())
+      && (this.NextMachineStateTemplate?.Id == other.NextMachineStateTemplate?.Id)
+      && (this.Shift?.Id == other.Shift?.Id)
+      && ((this.User as IDataWithId)?.Id == (other.User as IDataWithId)?.Id)
+      && (this.Force == other.Force);
+
+    /// <summary>
+    /// Check if another modification, that was created between the other modification and this one,
+    /// replaced the machine state template of the other modification.
+    /// In that case, this modification must be processed to restore it
+    /// </summary>
+    bool IsOverwrittenBeforeThis (MachineStateTemplateAssociation other)
+    {
+      var range = new UtcDateTimeRange (other.Begin, this.Range.Upper);
+      return DuplicateModification
+        .FindBetween<MachineStateTemplateAssociation> (this.Machine, other.Id, this.Id, range)
+        .Any (x => (AnalysisStatus.DuplicatePending != x.AnalysisStatus) || !HasSameParameters (x)) // Else not applied yet, and same machine state template
+        || DuplicateModification
+        .FindBetween<MachineObservationStateAssociation> (this.Machine, other.Id, this.Id, range).Any ();
     }
 
     /// <summary>
@@ -516,7 +646,12 @@ namespace Lemoine.GDBPersistentClasses
         }
       }
 
-      if ((AnalysisStatus.New == this.AnalysisStatus) && (null == this.Parent)
+      var isNotStartedRoot = DuplicateModification.IsNotStartedRoot (this);
+      if (isNotStartedRoot && CheckDuplicate ()) {
+        return;
+      }
+
+      if (isNotStartedRoot
         && (null != this.MachineStateTemplate) && (LinkDirection.None != this.MachineStateTemplate.LinkOperationDirection)) {
         // Create the associated link operation modification if applicable (not on a sub-modification)
         IMonitoredMachine monitoredMachine = ModelDAOHelper.DAOFactory.MonitoredMachineDAO
@@ -589,14 +724,21 @@ namespace Lemoine.GDBPersistentClasses
             ForceAsDone (""); // To skip the process of the sub-modifications
             return;
           }
-          var hint = new UtcDateTimeRange (notProcessedRange.Lower, notProcessedRange.Upper, true, true);
+          // If this association is only a part of an association that was split by period,
+          // the dynamic end is the one of the association that was split.
+          // It may be before or after this part
+          var splitAssociation = GetSplitAssociation ();
+          var dynamicEndAssociation = splitAssociation ?? this;
           IDynamicTimeResponse dynamicEndResponse;
           try {
             Debug.Assert (!this.Range.IsEmpty ());
             // Note: make the upper limit inclusive
-            var limit = new UtcDateTimeRange (this.Range.Lower, this.Range.Upper, true, true);
+            var limit = new UtcDateTimeRange (dynamicEndAssociation.Range.Lower, dynamicEndAssociation.Range.Upper, true, true);
+            var hint = (splitAssociation is null)
+              ? new UtcDateTimeRange (notProcessedRange.Lower, notProcessedRange.Upper, true, true)
+              : limit;
             dynamicEndResponse = Lemoine.Business.DynamicTimes.DynamicTime
-              .GetDynamicTime (this.DynamicEnd, this.Machine, this.DynamicTimeRange, hint, limit);
+              .GetDynamicTime (this.DynamicEnd, this.Machine, dynamicEndAssociation.DynamicTimeRange, hint, limit);
           }
           catch (NoDynamicTime) {
             log.Error ($"MakeAnalysis: unknown dynamic end {dynamicEnd}");
@@ -606,21 +748,21 @@ namespace Lemoine.GDBPersistentClasses
           Debug.Assert (null != dynamicEndResponse);
           if (dynamicEndResponse.Timeout) {
             if (log.IsWarnEnabled) {
-              log.Warn ($"MakeAnalysis: Timeout for dynamic end {dynamicEnd} range {this.Range} hint {hint} => not applicable");
+              log.Warn ($"MakeAnalysis: Timeout for dynamic end {dynamicEnd} range {this.Range} of {dynamicEndAssociation.Range} => not applicable");
             }
             MarkDynamicTimeNotApplicable ($"Timeout for the dynamic end {dynamicEnd} on {this.Range} => the part of {this.Range} that was already applied for the machine state template {this.MachineStateTemplate} is kept, it is not reverted");
             return;
           }
           else if (dynamicEndResponse.NotApplicable) {
             if (log.IsDebugEnabled) {
-              log.Debug ($"MakeAnalysis: NotApplicable for dynamic end {dynamicEnd} range {this.Range} hint {hint} => not applicable");
+              log.Debug ($"MakeAnalysis: NotApplicable for dynamic end {dynamicEnd} range {this.Range} of {dynamicEndAssociation.Range} => not applicable");
             }
             MarkDynamicTimeNotApplicable ($"The dynamic end {dynamicEnd} is not applicable on {this.Range} => the part of {this.Range} that was already applied for the machine state template {this.MachineStateTemplate} is kept, it is not reverted");
             return;
           }
           else if (dynamicEndResponse.NoData) {
             if (log.IsDebugEnabled) {
-              log.Debug ($"MakeAnalysis: no data for dynamic end {dynamicEnd} range {this.Range} hint {hint} => not applicable");
+              log.Debug ($"MakeAnalysis: no data for dynamic end {dynamicEnd} range {this.Range} of {dynamicEndAssociation.Range} => not applicable");
             }
             MarkDynamicTimeNotApplicable ($"No data for the dynamic end {dynamicEnd} on {this.Range} => the part of {this.Range} that was already applied for the machine state template {this.MachineStateTemplate} is kept, it is not reverted");
             return;
@@ -898,7 +1040,7 @@ namespace Lemoine.GDBPersistentClasses
       Debug.Assert (this.Begin.HasValue);
       Debug.Assert (this.End.HasValue);
 
-      var trackedMachineStateTemplate = ((this.Parent as IMachineStateTemplateAssociation)
+      var trackedMachineStateTemplate = ((GetRealModification (this.Parent) as IMachineStateTemplateAssociation)
         ?? (this.MainModification as IMachineStateTemplateAssociation))?.MachineStateTemplate;
       if (trackedMachineStateTemplate is null) {
         log.Error ($"CancelTrackedMachineStateTemplate: no tracked machine state template for the tracker {this.Id}");
@@ -1227,6 +1369,39 @@ namespace Lemoine.GDBPersistentClasses
     }
 
     /// <summary>
+    /// Get the modification with its real type
+    ///
+    /// The parent of a modification may be a proxy of MachineModification, whose real type is not known,
+    /// because the analysis service processes each sub-modification in its own session
+    /// </summary>
+    /// <param name="modification">nullable</param>
+    /// <returns>null if modification is null</returns>
+    static object GetRealModification (IModification modification)
+      => (modification is null)
+      ? null
+      : NHibernateHelper.GetCurrentSession ().GetSessionImplementation ()
+        .PersistenceContext.UnproxyAndReassociate (modification);
+
+    /// <summary>
+    /// If this association is only a part of an association that was applied aggressively and split by period
+    /// (because the machine state template was already effective on some periods), get the association that was split
+    /// </summary>
+    /// <returns>null if this association is not such a part</returns>
+    MachineStateTemplateAssociation GetSplitAssociation ()
+    {
+      if (string.IsNullOrEmpty (this.Dynamic) || !this.Dynamic.StartsWith ("?")
+        || !this.Option.HasValue || !this.Option.Value.HasFlag (AssociationOption.NotByPeriod)) {
+        return null;
+      }
+
+      // Note: the root association has not the same dynamic times (no prefix ?)
+      return ((GetRealModification (this.Parent) is MachineStateTemplateAssociation parent)
+        && string.Equals (this.Dynamic, parent.Dynamic, StringComparison.Ordinal))
+        ? parent
+        : null;
+    }
+
+    /// <summary>
     /// Apply the machine state template up to the dynamic end
     /// </summary>
     /// <param name="dynamicApplicableEnd">effective dynamic end</param>
@@ -1234,14 +1409,16 @@ namespace Lemoine.GDBPersistentClasses
     /// To set only when no dynamic end tracker takes care of it</param>
     void ApplyDynamicEnd (DateTime dynamicApplicableEnd, bool applyNextMachineStateTemplate = false)
     {
-      if ((Bound.Compare<DateTime> (this.End, dynamicApplicableEnd) < 0)
+      // Note: a part of an association that was split by period may end before the dynamic end
+      var realEnd = (GetSplitAssociation () ?? this).End;
+      if ((Bound.Compare<DateTime> (realEnd, dynamicApplicableEnd) < 0)
         && this.Option.HasValue && this.Option.Value.HasFlag (AssociationOption.DynamicEndBeforeRealEnd)) {
         // Note: applyNextMachineStateTemplate is set by the aggressive strategy when the dynamic end is known at once:
         // nothing was applied yet then
         var consequence = applyNextMachineStateTemplate
           ? $"the machine state template {this.MachineStateTemplate} is not applied on {this.Range}"
           : $"the part of {this.Range} that was already applied for the machine state template {this.MachineStateTemplate} is kept, it is not reverted";
-        MarkDynamicTimeNotApplicable ($"The dynamic end {dynamicApplicableEnd} is after the end {this.End} while the option DynamicEndBeforeRealEnd is set => {consequence}");
+        MarkDynamicTimeNotApplicable ($"The dynamic end {dynamicApplicableEnd} is after the end {realEnd} while the option DynamicEndBeforeRealEnd is set => {consequence}");
         return;
       }
 

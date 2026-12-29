@@ -1031,6 +1031,9 @@ namespace Lemoine.GDBPersistentClasses.UnitTests
         }
       }
 
+      public DynamicTimeEquivalence AreEquivalent (UtcDateTimeRange range1, UtcDateTimeRange range2)
+        => Lemoine.Business.DynamicTimes.DynamicTime.AreEquivalentByHint (this, range1, range2);
+
       public TimeSpan GetCacheTimeout (IDynamicTimeResponse data)
       {
         return TimeSpan.FromTicks (0);
@@ -1549,6 +1552,9 @@ namespace Lemoine.GDBPersistentClasses.UnitTests
       public DynamicTimeApplicableStatus IsApplicableAt (DateTime at) => throw new NotImplementedException ();
 
       public IDynamicTimeResponse Get (DateTime dateTime, UtcDateTimeRange hint, UtcDateTimeRange limit) => this.CreateWithHint (R (2));
+
+      public DynamicTimeEquivalence AreEquivalent (UtcDateTimeRange range1, UtcDateTimeRange range2)
+        => Lemoine.Business.DynamicTimes.DynamicTime.AreEquivalentByHint (this, range1, range2);
 
       public TimeSpan GetCacheTimeout (IDynamicTimeResponse data) => TimeSpan.FromTicks (0);
     }
@@ -2587,6 +2593,9 @@ namespace Lemoine.GDBPersistentClasses.UnitTests
             return this.CreateFinal (T (1));
         }
       }
+
+      public DynamicTimeEquivalence AreEquivalent (UtcDateTimeRange range1, UtcDateTimeRange range2)
+        => Lemoine.Business.DynamicTimes.DynamicTime.AreEquivalentByHint (this, range1, range2);
 
       public TimeSpan GetCacheTimeout (IDynamicTimeResponse data)
       {

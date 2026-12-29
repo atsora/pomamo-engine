@@ -114,6 +114,25 @@ namespace Lemoine.Plugin.AfterDynamicTime
       }
     }
 
+    /// <summary>
+    /// <see cref="IDynamicTimeExtension"/>
+    ///
+    /// If the after dynamic time is the same, the redirect dynamic time is requested from the same date/time
+    /// </summary>
+    /// <param name="range1"></param>
+    /// <param name="range2"></param>
+    /// <returns></returns>
+    public DynamicTimeEquivalence AreEquivalent (UtcDateTimeRange range1, UtcDateTimeRange range2)
+    {
+      if (!m_configuration.AfterMaxDuration.HasValue // Else it depends on the start
+        && (DynamicTimeEquivalence.Yes == Lemoine.Business.DynamicTimes.DynamicTime.AreEquivalent (m_afterName, this.Machine, range1, range2))
+        && (!m_configuration.AfterNotApplicableOk // Else the redirect dynamic time may be requested from the start
+          || (DynamicTimeEquivalence.Yes == Lemoine.Business.DynamicTimes.DynamicTime.AreEquivalent (m_redirectName, this.Machine, range1, range2)))) {
+        return DynamicTimeEquivalence.Yes;
+      }
+      return Lemoine.Business.DynamicTimes.DynamicTime.AreEquivalentByResult (this, range1, range2);
+    }
+
     public TimeSpan GetCacheTimeout (IDynamicTimeResponse data)
     {
       if (data.Final.HasValue || data.NoData) { // This is known...
@@ -126,8 +145,8 @@ namespace Lemoine.Plugin.AfterDynamicTime
         return CacheTimeOut.Config.GetTimeSpan ();
       }
       var afterExtensions = GetAfterExtensions ();
-      if (!redirectExtensions.Any ()) {
-        log.Error ($"GetCacheTimeOut: no extension {m_redirectName} is registered");
+      if (!afterExtensions.Any ()) {
+        log.Error ($"GetCacheTimeOut: no extension {m_afterName} is registered");
         return CacheTimeOut.Config.GetTimeSpan ();
       }
       var extensions = redirectExtensions.Concat (afterExtensions);
@@ -166,7 +185,7 @@ namespace Lemoine.Plugin.AfterDynamicTime
       if (null == m_afterExtensions) {
         m_afterExtensions = Lemoine.Business.DynamicTimes.DynamicTime.GetExtensions (m_afterName, this.Machine);
       }
-      return m_redirectExtensions;
+      return m_afterExtensions;
     }
 
     public bool IsApplicable ()

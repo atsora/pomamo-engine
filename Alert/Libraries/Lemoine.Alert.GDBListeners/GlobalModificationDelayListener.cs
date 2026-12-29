@@ -171,13 +171,13 @@ namespace Lemoine.Alert.GDBListeners
         }
         else { // null != firstPendingModification
           Debug.Assert ((AnalysisStatus.New == firstPendingModification.AnalysisStatus)
-                        || (AnalysisStatus.Pending == firstPendingModification.AnalysisStatus));
+                        || firstPendingModification.AnalysisStatus.IsWaiting ());
 
           DateTime lastModificationDateTime;
           if (AnalysisStatus.New == firstPendingModification.AnalysisStatus) {
             lastModificationDateTime = firstPendingModification.DateTime;
           }
-          else if (AnalysisStatus.Pending == firstPendingModification.AnalysisStatus) {
+          else if (firstPendingModification.AnalysisStatus.IsWaiting ()) {
             if (firstPendingModification.AnalysisEnd.HasValue) {
               lastModificationDateTime = firstPendingModification.AnalysisEnd.Value;
             }

@@ -13,6 +13,7 @@ using Lemoine.Business.Extension;
 using Lemoine.Core.Log;
 using Lemoine.Extensions.Business.DynamicTimes;
 using Lemoine.Model;
+using Lemoine.ModelDAO;
 using System.Text.RegularExpressions;
 
 namespace Lemoine.Business.DynamicTimes
@@ -372,6 +373,213 @@ namespace Lemoine.Business.DynamicTimes
         LogDynamicTimeResponse (nameWithoutParameter, parameter, machine, dateTime, hint, limit, response, notApplicableExpected: notApplicableExpected);
         return response;
       }
+    }
+
+    /// <summary>
+    /// Check if two ranges return the same dynamic time
+    /// </summary>
+    /// <param name="name">Name of the dynamic time (See Devel.StandardDynamicTimes for standard dynamic times)</param>
+    /// <param name="machine">not null</param>
+    /// <param name="range1">The dynamic time considers the lower bound of the range by default, or the upper bound of the range in case the name contains the suffix '+'</param>
+    /// <param name="range2">The dynamic time considers the lower bound of the range by default, or the upper bound of the range in case the name contains the suffix '+'</param>
+    /// <returns></returns>
+    /// <exception cref="NoDynamicTime">the dynamic time extension does not exist</exception>
+    public static DynamicTimeEquivalence AreEquivalent (string name, IMachine machine, UtcDateTimeRange range1, UtcDateTimeRange range2)
+    {
+      Debug.Assert (!string.IsNullOrEmpty (name));
+      Debug.Assert (null != machine);
+
+      if (range1.Equals (range2)) {
+        return DynamicTimeEquivalence.Yes;
+      }
+
+      if (!HasStart (name, range1) || !HasStart (name, range2)) {
+        log.Error ($"AreEquivalent: no start for dynamic time {name} in {range1} or {range2}");
+        return DynamicTimeEquivalence.Pending;
+      }
+
+      var effectiveName = PreProcessNameForRange (name, range1, out var start1, out var limit1);
+      PreProcessNameForRange (name, range2, out var start2, out var limit2);
+      var effectiveRange1 = new UtcDateTimeRange (start1, limit1.Upper, true, true);
+      var effectiveRange2 = new UtcDateTimeRange (start2, limit2.Upper, true, true);
+      if (effectiveRange1.Equals (effectiveRange2)) {
+        return DynamicTimeEquivalence.Yes;
+      }
+      if (effectiveRange1.IsEmpty () || effectiveRange2.IsEmpty ()) {
+        log.Error ($"AreEquivalent: empty range for dynamic time {name} in {range1} or {range2}");
+        return DynamicTimeEquivalence.Pending;
+      }
+
+      var extensions = GetExtensions (effectiveName, machine);
+      if (!extensions.Any ()) {
+        log.Error ($"AreEquivalent: no dynamic time extension with name {effectiveName}");
+        throw new NoDynamicTime ($"No DynamicTime with name {effectiveName}");
+      }
+      var result = Combine (extensions
+        .Select (extension => extension.AreEquivalent (effectiveRange1, effectiveRange2)));
+      if (log.IsDebugEnabled) {
+        log.Debug ($"AreEquivalent: {name} on machine {machine.Id}, {range1} VS {range2} => {result}");
+      }
+      return result;
+    }
+
+    static bool HasStart (string name, UtcDateTimeRange range) => !range.IsEmpty ()
+      && (name.EndsWith ("+") ? range.Upper.HasValue : range.Lower.HasValue);
+
+    /// <summary>
+    /// Combine several equivalences: they must all be Yes to return Yes
+    /// </summary>
+    /// <param name="equivalences"></param>
+    /// <returns></returns>
+    public static DynamicTimeEquivalence Combine (IEnumerable<DynamicTimeEquivalence> equivalences)
+    {
+      var result = DynamicTimeEquivalence.Yes;
+      foreach (var equivalence in equivalences) {
+        if (equivalence == DynamicTimeEquivalence.No) {
+          return DynamicTimeEquivalence.No;
+        }
+        if (equivalence == DynamicTimeEquivalence.Pending) {
+          result = DynamicTimeEquivalence.Pending;
+        }
+      }
+      return result;
+    }
+
+    /// <summary>
+    /// Implementation of <see cref="IDynamicTimeExtension.AreEquivalent"/> that only compares the known results
+    ///
+    /// To be used if the dynamic time directly depends on the start of the range (previous event, duration...)
+    /// </summary>
+    /// <param name="extension">not null and initialized with the machine</param>
+    /// <param name="range1">not empty, with a lower bound</param>
+    /// <param name="range2">not empty, with a lower bound</param>
+    /// <returns>Pending if one of the two results is not known yet</returns>
+    public static DynamicTimeEquivalence AreEquivalentByResult (IDynamicTimeExtension extension, UtcDateTimeRange range1, UtcDateTimeRange range2)
+      => AreEquivalent (extension, range1, range2, false);
+
+    /// <summary>
+    /// Implementation of <see cref="IDynamicTimeExtension.AreEquivalent"/> for the dynamic times that return
+    /// the first event after the start of the range, whichever this start is
+    ///
+    /// The results are compared if they are known. Else, if the hint of the range that starts first
+    /// tells there is no event until the start of the other range, the next event is the same for both
+    /// </summary>
+    /// <param name="extension">not null and initialized with the machine</param>
+    /// <param name="range1">not empty, with a lower bound</param>
+    /// <param name="range2">not empty, with a lower bound</param>
+    /// <returns></returns>
+    public static DynamicTimeEquivalence AreEquivalentByHint (IDynamicTimeExtension extension, UtcDateTimeRange range1, UtcDateTimeRange range2)
+      => AreEquivalent (extension, range1, range2, true);
+
+    /// <summary>
+    /// Implementation of <see cref="IDynamicTimeExtension.AreEquivalent"/> for the dynamic times that return
+    /// the end of the operation cycle at the start of the range
+    ///
+    /// If the results are not known yet, they are the same if the two starts are in the same cycle
+    /// and if this cycle can't end any more between them.
+    ///
+    /// Note: the cycle detection date/time is not sufficient, because the end of the cycle may be estimated afterwards
+    /// from an operation change that is before it. That is why the operation must be known and the same as well.
+    /// For the same reason, the detection date/time is not returned in the hint of the dynamic time
+    /// </summary>
+    /// <param name="extension">not null and initialized with the machine</param>
+    /// <param name="range1">not empty, with a lower bound</param>
+    /// <param name="range2">not empty, with a lower bound</param>
+    /// <returns></returns>
+    public static DynamicTimeEquivalence AreEquivalentInCycle (IDynamicTimeExtension extension, UtcDateTimeRange range1, UtcDateTimeRange range2)
+    {
+      Debug.Assert (null != extension);
+
+      // The detection status must be read before the cycles:
+      // else a cycle end that is detected in the meantime would be missed
+      var cycleDetectionDateTime = ServiceProvider
+        .Get<DateTime?> (new Lemoine.Business.Operation.CycleDetectionStatus (extension.Machine));
+      var operationDetectionDateTime = ServiceProvider
+        .Get<DateTime?> (new Lemoine.Business.Operation.OperationDetectionStatus (extension.Machine));
+
+      var equivalence = AreEquivalentByHint (extension, range1, range2);
+      if ((equivalence != DynamicTimeEquivalence.Pending)
+        || (0 != Bound.Compare<DateTime> (range1.Upper, range2.Upper))) {
+        return equivalence;
+      }
+
+      var firstStart = range1.Lower.Value <= range2.Lower.Value ? range1.Lower.Value : range2.Lower.Value;
+      var lastStart = range1.Lower.Value <= range2.Lower.Value ? range2.Lower.Value : range1.Lower.Value;
+      if (!cycleDetectionDateTime.HasValue || (cycleDetectionDateTime.Value <= lastStart)
+        || !operationDetectionDateTime.HasValue || (operationDetectionDateTime.Value <= lastStart)) {
+        return DynamicTimeEquivalence.Pending;
+      }
+
+      using (var session = ModelDAOHelper.DAOFactory.OpenSession ()) {
+        using (var transaction = session.BeginReadOnlyTransaction ("DynamicTime.AreEquivalentInCycle")) {
+          var firstCycle = ModelDAOHelper.DAOFactory.OperationCycleDAO
+            .FindAt (extension.Machine, firstStart);
+          if (null == firstCycle) {
+            return DynamicTimeEquivalence.Pending;
+          }
+          var lastCycle = ModelDAOHelper.DAOFactory.OperationCycleDAO
+            .FindAt (extension.Machine, lastStart);
+          if ((null == lastCycle) || (firstCycle.Id != lastCycle.Id)) {
+            return DynamicTimeEquivalence.Pending;
+          }
+          var range = new UtcDateTimeRange (firstStart, lastStart, "[]");
+          var operationSlots = ModelDAOHelper.DAOFactory.OperationSlotDAO
+            .FindOverlapsRange (extension.Machine, range);
+          return operationSlots.All (s => s.DateTimeRange.ContainsRange (range)) // No operation change
+            ? DynamicTimeEquivalence.Yes
+            : DynamicTimeEquivalence.Pending;
+        }
+      }
+    }
+
+    static DynamicTimeEquivalence AreEquivalent (IDynamicTimeExtension extension, UtcDateTimeRange range1, UtcDateTimeRange range2, bool useHint)
+    {
+      Debug.Assert (null != extension);
+      Debug.Assert (range1.Lower.HasValue);
+      Debug.Assert (range2.Lower.HasValue);
+
+      if (range1.Equals (range2)) {
+        return DynamicTimeEquivalence.Yes;
+      }
+
+      var response1 = GetDynamicTime (extension, range1);
+      var response2 = GetDynamicTime (extension, range2);
+      if (response1.Timeout || response2.Timeout) {
+        return DynamicTimeEquivalence.Pending;
+      }
+
+      var pending1 = response1.IsPending ();
+      var pending2 = response2.IsPending ();
+      if (!pending1 && !pending2) {
+        // Note: NoData may be set with a final value, in case it is not in the limit
+        bool same;
+        if (response1.NoData || response2.NoData) {
+          same = (response1.NoData == response2.NoData)
+            && (response1.NotApplicable == response2.NotApplicable);
+        }
+        else {
+          same = response1.Final.Value.Equals (response2.Final.Value);
+        }
+        return same ? DynamicTimeEquivalence.Yes : DynamicTimeEquivalence.No;
+      }
+
+      if (useHint && pending1 && pending2
+        && (0 == Bound.Compare<DateTime> (range1.Upper, range2.Upper))) {
+        var firstIs1 = range1.Lower.Value <= range2.Lower.Value;
+        var firstHint = firstIs1 ? response1.Hint : response2.Hint;
+        var lastStart = firstIs1 ? range2.Lower.Value : range1.Lower.Value;
+        if (firstHint.Lower.HasValue && (lastStart < firstHint.Lower.Value)) {
+          return DynamicTimeEquivalence.Yes;
+        }
+      }
+
+      return DynamicTimeEquivalence.Pending;
+    }
+
+    static IDynamicTimeResponse GetDynamicTime (IDynamicTimeExtension extension, UtcDateTimeRange range)
+    {
+      var limit = new UtcDateTimeRange (new LowerBound<DateTime> (null), range.Upper, false, true);
+      return GetDynamicTime (extension, range.Lower.Value, new UtcDateTimeRange ("(,)"), limit);
     }
 
     /// <summary>

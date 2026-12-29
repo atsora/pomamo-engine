@@ -53,6 +53,7 @@
     <ProjectReference Include="..\..\Plugins\Lemoine.Plugin.AcquisitionErrorEvent\Lemoine.Plugin.AcquisitionErrorEvent.csproj" />
     <ProjectReference Include="..\..\Plugins\Lemoine.Plugin.CyclesWithRealEndFull\Lemoine.Plugin.CyclesWithRealEndFull.csproj" />
     <ProjectReference Include="..\..\Plugins\Lemoine.Plugin.MachineStateTemplateChangeEvent\Lemoine.Plugin.MachineStateTemplateChangeEvent.csproj" />
+    <ProjectReference Include="..\..\Plugins\DynamicTimes\Lemoine.Plugin.SameMachineMode\Lemoine.Plugin.SameMachineMode.csproj" />
     <ProjectReference Include="..\..\Plugins\Lemoine.Plugin.ReasonDefaultManagement\Lemoine.Plugin.ReasonDefaultManagement.csproj" />
     <ProjectReference Include="..\Lemoine.UnitTests\Lemoine.UnitTests.csproj" />
   </ItemGroup>

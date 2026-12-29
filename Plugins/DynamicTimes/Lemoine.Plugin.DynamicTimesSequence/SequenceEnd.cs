@@ -141,6 +141,49 @@ namespace Lemoine.Plugin.DynamicTimesSequence
       return operationDetectionStatus;
     }
 
+    /// <summary>
+    /// <see cref="IDynamicTimeExtension"/>
+    ///
+    /// This is the same result for all the starts in the same sequence.
+    /// If it is not known yet, the sequence must not be able to end any more between the two starts
+    /// </summary>
+    /// <param name="range1"></param>
+    /// <param name="range2"></param>
+    /// <returns></returns>
+    public DynamicTimeEquivalence AreEquivalent (UtcDateTimeRange range1, UtcDateTimeRange range2)
+    {
+      // To be read before the sequence slots: else a sequence end that is detected in the meantime would be missed
+      var operationDetectionDateTime = GetOperationDetectionDateTime ();
+
+      var equivalence = Lemoine.Business.DynamicTimes.DynamicTime.AreEquivalentByHint (this, range1, range2);
+      if ((equivalence != DynamicTimeEquivalence.Pending)
+        || (0 != Bound.Compare<DateTime> (range1.Upper, range2.Upper))) {
+        return equivalence;
+      }
+
+      var firstStart = range1.Lower.Value <= range2.Lower.Value ? range1.Lower.Value : range2.Lower.Value;
+      var lastStart = range1.Lower.Value <= range2.Lower.Value ? range2.Lower.Value : range1.Lower.Value;
+      if (!operationDetectionDateTime.HasValue || (operationDetectionDateTime.Value <= lastStart)) {
+        return DynamicTimeEquivalence.Pending;
+      }
+
+      using (var session = ModelDAOHelper.DAOFactory.OpenSession ()) {
+        using (var transaction = session.BeginReadOnlyTransaction ("DynamicTimesSequence.SequenceEnd.AreEquivalent")) {
+          var sequenceSlot = ModelDAOHelper.DAOFactory.SequenceSlotDAO
+            .FindAllAtAndAfter (m_machineModule, lastStart, 1)
+            .FirstOrDefault ();
+          // Without any end, the detection date/time is not reliable enough:
+          // it may be the current date/time, whichever the sequences that were really processed (OperationDetectionStatusNow)
+          return (null != sequenceSlot?.Sequence)
+            && sequenceSlot.EndDateTime.HasValue
+            && sequenceSlot.DateTimeRange.ContainsElement (firstStart)
+            && sequenceSlot.DateTimeRange.ContainsElement (lastStart)
+            ? DynamicTimeEquivalence.Yes
+            : DynamicTimeEquivalence.Pending;
+        }
+      }
+    }
+
     public TimeSpan GetCacheTimeout (IDynamicTimeResponse data)
     {
       if (data.Final.HasValue || data.NoData) {
