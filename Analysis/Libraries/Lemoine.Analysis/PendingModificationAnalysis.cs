@@ -583,7 +583,7 @@ namespace Lemoine.Analysis
                 GetLogger ().Debug ($"ProcessPastPendingModifications: End on past modification id {pastModification.Id}");
               }
               if (pastModification.AnalysisStatus.IsInProgress ()
-                  || pastModification.AnalysisStatus.Equals (AnalysisStatus.Pending)) {
+                  || pastModification.AnalysisStatus.IsWaiting ()) {
                 pendingModifications = true;
               }
               if (pastModification.AnalysisStatus.Equals (AnalysisStatus.Delete)
@@ -686,7 +686,7 @@ namespace Lemoine.Analysis
               GetLogger ().Debug ($"ProcessPresentPendingModifications: new progress is {progress}");
             }
             if (firstPendingModification.AnalysisStatus.IsInProgress ()
-                || firstPendingModification.AnalysisStatus.Equals (AnalysisStatus.Pending)) {
+                || firstPendingModification.AnalysisStatus.IsWaiting ()) {
               pendingModifications = true;
             }
             if (firstPendingModification.AnalysisStatus.Equals (AnalysisStatus.Delete)
@@ -972,7 +972,7 @@ namespace Lemoine.Analysis
       }
       else { // Not PendingSubModifications
         Debug.Assert ((modification.AnalysisStatus.Equals (AnalysisStatus.New))
-                      || (modification.AnalysisStatus.Equals (AnalysisStatus.Pending))
+                      || (modification.AnalysisStatus.IsWaiting ())
                       || (modification.AnalysisStatus.Equals (AnalysisStatus.InProgress))
                       || (modification.AnalysisStatus.Equals (AnalysisStatus.StepTimeout))
                       || (modification.AnalysisStatus.Equals (AnalysisStatus.Timeout))

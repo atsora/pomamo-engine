@@ -68,6 +68,28 @@ namespace Lemoine.Plugin.ApplicableAtMachineStateShift
       return response;
     }
 
+    /// <summary>
+    /// <see cref="IDynamicTimeExtension"/>
+    ///
+    /// The redirect dynamic time is limited by the end of the machine state / shift period at the start
+    /// </summary>
+    /// <param name="range1"></param>
+    /// <param name="range2"></param>
+    /// <returns></returns>
+    public DynamicTimeEquivalence AreEquivalent (UtcDateTimeRange range1, UtcDateTimeRange range2)
+    {
+      var end1 = Lemoine.Business.ServiceProvider
+        .Get (new Lemoine.Business.MachineState.MachineShiftSlotEnd (this.Machine, range1.Lower.Value));
+      var end2 = Lemoine.Business.ServiceProvider
+        .Get (new Lemoine.Business.MachineState.MachineShiftSlotEnd (this.Machine, range2.Lower.Value));
+      if (end1.HasValue && end2.HasValue
+        && (0 == Bound.Compare<DateTime> (end1.Value, end2.Value))
+        && (DynamicTimeEquivalence.Yes == Lemoine.Business.DynamicTimes.DynamicTime.AreEquivalent (m_redirectName, this.Machine, range1, range2))) {
+        return DynamicTimeEquivalence.Yes;
+      }
+      return Lemoine.Business.DynamicTimes.DynamicTime.AreEquivalentByResult (this, range1, range2);
+    }
+
     public TimeSpan GetCacheTimeout (IDynamicTimeResponse data)
     {
       if (data.Final.HasValue || data.NoData) { // This is known...

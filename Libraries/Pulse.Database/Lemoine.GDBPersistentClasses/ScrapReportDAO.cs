@@ -107,7 +107,7 @@ namespace Lemoine.GDBPersistentClasses
     /// <summary>
     /// Analysis statuses of a completed scrap report
     /// </summary>
-    static readonly AnalysisStatus[] COMPLETED_STATUSES = new AnalysisStatus[] { AnalysisStatus.Done, AnalysisStatus.DonePurge };
+    static readonly AnalysisStatus[] COMPLETED_STATUSES = new AnalysisStatus[] { AnalysisStatus.Done, AnalysisStatus.DonePurge, AnalysisStatus.Duplicate };
 
     /// <summary>
     /// <see cref="IScrapReportDAO"/>

@@ -608,7 +608,11 @@ namespace Lemoine.GDBPersistentClasses
         return;
       }
 
-      if ((AnalysisStatus.New == this.AnalysisStatus) && (null == this.Parent)) { // First call
+      if (DuplicateModification.IsNotStartedRoot (this)) { // First call, or it was only waiting for another modification
+        if (CheckDuplicate ()) {
+          return;
+        }
+
         if ((null != this.Reason) && (LinkDirection.None != this.Reason.LinkOperationDirection)) {
           CreateLinkOperation ();
           return;
@@ -761,6 +765,79 @@ namespace Lemoine.GDBPersistentClasses
         }
       }
     }
+
+    /// <summary>
+    /// Check if this root modification with a dynamic time is equivalent to another one that is already being processed.
+    ///
+    /// If it is, mark it as Duplicate. If this is not known yet, mark it as DuplicatePending to check it again later
+    /// </summary>
+    /// <returns>true if this modification must not be processed now</returns>
+    bool CheckDuplicate ()
+    {
+      var (equivalence, other) = FindEquivalent ();
+      switch (equivalence) {
+      case DynamicTimeEquivalence.Yes:
+        if (GetLogger ().IsInfoEnabled) {
+          GetLogger ().Info ($"CheckDuplicate: modification id={this.Id} is a duplicate of {other.Id}");
+        }
+        AddAnalysisLog (LogLevel.INFO, $"Duplicate of the modification {other.Id}");
+        MarkAsDuplicate ();
+        return true;
+      case DynamicTimeEquivalence.Pending:
+        if (AnalysisStatus.DuplicatePending != this.AnalysisStatus) { // Log it only once
+          if (GetLogger ().IsInfoEnabled) {
+            GetLogger ().Info ($"CheckDuplicate: modification id={this.Id} may be a duplicate of {other.Id} => wait");
+          }
+          AddAnalysisLog (LogLevel.INFO, $"Potential duplicate of the modification {other.Id} that is being processed: wait");
+        }
+        MarkAsDuplicatePending ();
+        return true;
+      default:
+        return false;
+      }
+    }
+
+    (DynamicTimeEquivalence Equivalence, ReasonMachineAssociation Modification) FindEquivalent ()
+    {
+      // Note: the manual reasons are always processed, in the order of their creation:
+      // the last one replaces the previous ones
+      if (this.Kind.IsManual ()
+        || (string.IsNullOrEmpty (this.DynamicStart) && string.IsNullOrEmpty (this.DynamicEnd))
+        || !this.Begin.HasValue
+        || !DuplicateModification.IsActive ()) {
+        return (DynamicTimeEquivalence.No, null);
+      }
+
+      return DuplicateModification.FindEquivalent (this, x => HasSameParameters (x) && !IsOverwrittenBeforeThis (x)
+        ? DuplicateModification.AreDynamicTimesEquivalent (this.Machine, this.DynamicStart, this.DynamicEnd,
+            x.DynamicTimeRange, this.DynamicTimeRange)
+        : DynamicTimeEquivalence.No);
+    }
+
+    /// <summary>
+    /// Are all the parameters the same, except the start?
+    /// </summary>
+    bool HasSameParameters (ReasonMachineAssociation other)
+      => DuplicateModification.AreCommonParametersEqual (this, other)
+      && DuplicateModification.AreTextsEqual (this.DynamicStart, other.DynamicStart)
+      && DuplicateModification.AreTextsEqual (this.DynamicEnd, other.DynamicEnd)
+      && (this.Reason?.Id == other.Reason?.Id)
+      && (this.Kind == other.Kind)
+      && (this.OptionalReasonScore == other.OptionalReasonScore)
+      && DuplicateModification.AreTextsEqual (this.ReasonDetails, other.ReasonDetails)
+      && DuplicateModification.AreTextsEqual (this.JsonData, other.JsonData);
+
+    /// <summary>
+    /// Check if another modification, that was created between the other modification and this one,
+    /// may have replaced the reason of the other modification.
+    /// In that case, this modification must be processed to restore it
+    /// </summary>
+    bool IsOverwrittenBeforeThis (ReasonMachineAssociation other)
+      => DuplicateModification
+      .FindBetween<ReasonMachineAssociation> (this.Machine, other.Id, this.Id, new UtcDateTimeRange (other.Begin, this.Range.Upper))
+      .Where (x => (AnalysisStatus.DuplicatePending != x.AnalysisStatus) || !HasSameParameters (x)) // Else not applied yet, and same reason
+      .Any (x => x.Kind.HasFlag (ReasonMachineAssociationKind.Reset)
+        || (!x.Kind.IsManual () && (x.OptionalReasonScore == this.OptionalReasonScore) && (x.Reason?.Id != this.Reason?.Id)));
 
     void MakeAnalysisReset ()
     {

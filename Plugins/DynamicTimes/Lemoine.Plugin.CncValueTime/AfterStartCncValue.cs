@@ -140,7 +140,9 @@ namespace Lemoine.Plugin.CncValueTime
               if (null == lastCncValue) {
                 return this.CreateWithHint (hint);
               }
-              else if (range.Upper.Value <= lastCncValue.End) { // null != lastCncValue
+              else if ((range.Upper.Value < lastCncValue.End)
+                || (!range.UpperInclusive && (range.Upper.Value == lastCncValue.End))) { // null != lastCncValue
+                // Note: if the limit is inclusive, a value that is not known yet may start exactly at the limit
                 return this.CreateNoData ();
               }
               else {
@@ -181,6 +183,17 @@ namespace Lemoine.Plugin.CncValueTime
         .FindNext (m_machineModule, m_field, dateTime.AddSeconds (1), 1)
         .FirstOrDefault ();
     }
+
+    /// <summary>
+    /// <see cref="IDynamicTimeExtension"/>
+    ///
+    /// This is the next event after the start, it does not depend on the start itself
+    /// </summary>
+    /// <param name="range1"></param>
+    /// <param name="range2"></param>
+    /// <returns></returns>
+    public DynamicTimeEquivalence AreEquivalent (UtcDateTimeRange range1, UtcDateTimeRange range2)
+      => Lemoine.Business.DynamicTimes.DynamicTime.AreEquivalentByHint (this, range1, range2);
 
     public TimeSpan GetCacheTimeout (IDynamicTimeResponse data)
     {

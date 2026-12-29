@@ -171,6 +171,29 @@ namespace Lemoine.GDBPersistentClasses.UnitTests
       }
     }
 
+    /// <summary>
+    /// Run several passes on the pending modifications of a machine. In each pass, like in the analysis service,
+    /// each modification is processed once, so that a modification that remains pending does not block the next ones
+    /// </summary>
+    internal static void RunPasses (IMachine machine, int number)
+    {
+      for (int i = 0; i < number; ++i) {
+        long lastModificationId = 0;
+        int lastPriority = int.MaxValue;
+        while (true) {
+          var modification = ModelDAOHelper.DAOFactory.MachineModificationDAO
+            .GetFirstPendingModification (machine, lastModificationId, lastPriority, 0);
+          if (null == modification) {
+            break;
+          }
+          lastModificationId = ((Lemoine.Collections.IDataWithId<long>)modification).Id;
+          lastPriority = modification.StatusPriority;
+          ProcessModification (modification);
+          ModelDAOHelper.DAOFactory.Flush ();
+        }
+      }
+    }
+
     static void ProcessModification (IModification modification)
     {
       // Note: like in the analysis service, only the not completed modifications are processed

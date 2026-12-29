@@ -243,6 +243,27 @@ namespace Lemoine.Extensions.Business.DynamicTimes
   }
 
   /// <summary>
+  /// Answer to the question: do two ranges return the same dynamic time?
+  ///
+  /// <see cref="IDynamicTimeExtension.AreEquivalent"/>
+  /// </summary>
+  public enum DynamicTimeEquivalence
+  {
+    /// <summary>
+    /// The two ranges return for sure the same dynamic time, even if this dynamic time is not known yet
+    /// </summary>
+    Yes,
+    /// <summary>
+    /// The two ranges return different dynamic times
+    /// </summary>
+    No,
+    /// <summary>
+    /// It is not known yet whether the two ranges return the same dynamic time
+    /// </summary>
+    Pending,
+  }
+
+  /// <summary>
   /// Extension to set new dynamic times
   /// </summary>
   public interface IDynamicTimeExtension
@@ -286,6 +307,22 @@ namespace Lemoine.Extensions.Business.DynamicTimes
     /// <param name="limit"></param>
     /// <returns></returns>
     IDynamicTimeResponse Get (DateTime dateTime, UtcDateTimeRange hint, UtcDateTimeRange limit);
+
+    /// <summary>
+    /// Check if two ranges return the same dynamic time
+    ///
+    /// The lower bound of a range is the date/time from which the dynamic time is requested,
+    /// its upper bound is the limit of the request (see <see cref="Get"/>)
+    ///
+    /// Return <see cref="DynamicTimeEquivalence.Yes"/> only if this is sure, else
+    /// <see cref="DynamicTimeEquivalence.Pending"/> if it can't be determined yet.
+    ///
+    /// Helper methods are available in Lemoine.Business.DynamicTimes.DynamicTime
+    /// </summary>
+    /// <param name="range1">not empty, with a lower bound</param>
+    /// <param name="range2">not empty, with a lower bound</param>
+    /// <returns></returns>
+    DynamicTimeEquivalence AreEquivalent (UtcDateTimeRange range1, UtcDateTimeRange range2);
 
     /// <summary>
     /// Return the cache timeout

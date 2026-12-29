@@ -756,6 +756,9 @@ namespace Lemoine.GDBPersistentClasses.UnitTests
         return s_responses[index] (this);
       }
 
+      public DynamicTimeEquivalence AreEquivalent (UtcDateTimeRange range1, UtcDateTimeRange range2)
+        => Lemoine.Business.DynamicTimes.DynamicTime.AreEquivalentByHint (this, range1, range2);
+
       /// <summary>
       /// <see cref="IDynamicTimeExtension"/>
       /// </summary>
