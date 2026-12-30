@@ -49,10 +49,10 @@ namespace Lemoine.Extensions.Configuration.GuiBuilder.DataTypes
         var o = GetProperty (propertyInfo, configuration);
         var d = (TimeSpan?)o;
         if (d.HasValue) {
-          return "";
+          return d.Value.ToString ();
         }
         else {
-          return d.Value.ToString ();
+          return "";
         }
       }
       else {
