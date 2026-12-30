@@ -49,10 +49,11 @@ namespace Lemoine.Plugin.RunningMachineModeIsProduction
       using (var session = ModelDAOHelper.DAOFactory.OpenSession ()) {
         var machineMode = newReasonSlot.MachineMode;
         if (!ModelDAOHelper.DAOFactory.IsInitialized (machineMode)) {
+          var machineModeId = machineMode.Id;
           machineMode = ModelDAOHelper.DAOFactory.MachineModeDAO
-            .FindById (machineMode.Id);
+            .FindById (machineModeId);
           if (machineMode is null) {
-            log.Fatal ($"ConsolidateProductionStateRate: machine mode with id {machineMode.Id} does not exist => skip  !");
+            log.Fatal ($"ConsolidateProductionStateRate: machine mode with id {machineModeId} does not exist => skip  !");
             return false;
           }
         }
