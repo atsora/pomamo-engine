@@ -477,7 +477,7 @@ namespace Lemoine.ConfigControls
 
     void SetValueInOptionalUtcDateTimeRangePicker (CheckBox checkBox, BaseControls.DateTimeRangePicker dateTimeRangePicker, UtcDateTimeRange v)
     {
-      if (null == v) {
+      if (null != v) {
         checkBox.Checked = true;
         dateTimeRangePicker.UtcDateTimeRange = v;
       }
@@ -518,7 +518,7 @@ namespace Lemoine.ConfigControls
 
     void SetValueInOptionalDateRangePicker (CheckBox checkBox, BaseControls.DateRangePicker dateRangePicker, IRange<DateTime> v)
     {
-      if (null == v) {
+      if (null != v) {
         checkBox.Checked = true;
         dateRangePicker.DateRange = v;
       }
