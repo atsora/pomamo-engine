@@ -4,6 +4,8 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Xml.Linq;
 using Lemoine.Alert.GDBListeners;
 using Lemoine.Alert.TestActions;
 using Lemoine.I18N;
@@ -97,6 +99,66 @@ namespace Lemoine.Alert.UnitTests
       
     }
     
+    /// <summary>
+    /// Test AlertEngine with the FixedTimesEventListener:
+    /// an event that was already sent is not sent again with the next ones
+    /// </summary>
+    [Test]
+    public void TestFixedTimesEventListenerNoRepetition ()
+    {
+      IList<string> result = new List<string> ();
+      // Note: no trigger time => the events are processed immediately
+      var listeners = new List<IListener> { new FixedTimesEventListener () };
+      var triggeredAction = new TriggeredAction ();
+      triggeredAction.Trigger = new XPathTrigger ("/ArrayOfEvent/Event");
+      triggeredAction.Actions.Add (new CollectionAction (result));
+      var engine = new AlertEngine (listeners, new List<TriggeredAction> { triggeredAction });
+
+      using (IDAOSession session = ModelDAOHelper.DAOFactory.OpenSession ())
+      using (IDAOTransaction transaction = session.BeginTransaction ()) {
+        try {
+          // Process first the events that are already in the database
+          engine.RunOnePass (CancellationToken.None);
+          result.Clear ();
+
+          // Two events in a same pass are grouped
+          CreateEventLongPeriod (new DateTime (2013, 01, 01));
+          CreateEventLongPeriod (new DateTime (2013, 01, 02));
+          engine.RunOnePass (CancellationToken.None);
+          Assert.That (result, Has.Count.EqualTo (1));
+          Assert.That (GetEventDateTimes (result[0]), Is.EqualTo (new[] { "2013-01-01 00:00:00", "2013-01-02 00:00:00" }));
+
+          // No new event => nothing is sent
+          engine.RunOnePass (CancellationToken.None);
+          Assert.That (result, Has.Count.EqualTo (1));
+
+          // Only the new event is sent
+          CreateEventLongPeriod (new DateTime (2013, 01, 03));
+          engine.RunOnePass (CancellationToken.None);
+          Assert.That (result, Has.Count.EqualTo (2));
+          Assert.That (GetEventDateTimes (result[1]), Is.EqualTo (new[] { "2013-01-03 00:00:00" }));
+        }
+        finally {
+          transaction.Rollback ();
+        }
+      }
+    }
+
+    static void CreateEventLongPeriod (DateTime dateTime)
+    {
+      var level = ModelDAOHelper.DAOFactory.EventLevelDAO.FindById (3); // WARN, 400
+      var machine = ModelDAOHelper.DAOFactory.MonitoredMachineDAO.FindByIdForXmlSerialization (1);
+      var machineMode = ModelDAOHelper.DAOFactory.MachineModeDAO.FindById (1);
+      var machineObservationState = ModelDAOHelper.DAOFactory.MachineObservationStateDAO.FindById (1);
+      var ev = ModelDAOHelper.ModelFactory
+        .CreateEventLongPeriod (level, dateTime, machine, machineMode, machineObservationState, TimeSpan.FromMinutes (10));
+      ModelDAOHelper.DAOFactory.EventLongPeriodDAO.MakePersistent (ev);
+      ModelDAOHelper.DAOFactory.Flush ();
+    }
+
+    static IEnumerable<string> GetEventDateTimes (string xml) =>
+      XDocument.Parse (xml).Root.Elements ("Event").Select (e => e.Attribute ("DateTime").Value).ToList ();
+
     /// <summary>
     /// Test AlertEngine with the GDBListener.Log
     /// </summary>
