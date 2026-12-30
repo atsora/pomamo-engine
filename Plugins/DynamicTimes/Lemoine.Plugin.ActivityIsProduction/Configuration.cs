@@ -63,7 +63,7 @@ namespace Lemoine.Plugin.ActivityIsProduction
     /// 
     /// Default: null (no minimum activity time)
     /// </summary>
-    [PluginConf ("DurationPicker", "Minimum activity time", Description = "Optionally a minimum required time of activity that triggers a production")]
+    [PluginConf ("DurationPicker", "Minimum activity time", Description = "Optionally a minimum required time of activity that triggers a production", Optional = true)]
     public TimeSpan? MinimumActivityDuration
     {
       get; set;
