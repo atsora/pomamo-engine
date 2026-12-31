@@ -131,6 +131,7 @@ namespace Lemoine.GDBPersistentClasses
     int m_id = 0;
     int m_version = 0;
     IShiftSummary m_shiftSummary;
+    IMachine m_machine;
     string m_sectionKey;
 
     /// <summary>
@@ -147,6 +148,11 @@ namespace Lemoine.GDBPersistentClasses
     /// <see cref="IShiftSummarySection"/>
     /// </summary>
     public virtual IShiftSummary ShiftSummary => m_shiftSummary;
+
+    /// <summary>
+    /// Machine of the shift summary: partition key of the table
+    /// </summary>
+    public virtual IMachine Machine => m_machine;
 
     /// <summary>
     /// <see cref="IShiftSummarySection"/>
@@ -197,6 +203,7 @@ namespace Lemoine.GDBPersistentClasses
       }
 
       m_shiftSummary = shiftSummary;
+      m_machine = shiftSummary.Machine;
       m_sectionKey = sectionKey;
     }
 
@@ -242,6 +249,7 @@ namespace Lemoine.GDBPersistentClasses
     int m_id = 0;
     int m_version = 0;
     IShiftSummary m_shiftSummary;
+    IMachine m_machine;
     string m_generator;
 
     /// <summary>
@@ -258,6 +266,11 @@ namespace Lemoine.GDBPersistentClasses
     /// <see cref="IShiftSummaryContent"/>
     /// </summary>
     public virtual IShiftSummary ShiftSummary => m_shiftSummary;
+
+    /// <summary>
+    /// Machine of the shift summary: partition key of the table
+    /// </summary>
+    public virtual IMachine Machine => m_machine;
 
     /// <summary>
     /// <see cref="IShiftSummaryContent"/>
@@ -308,6 +321,7 @@ namespace Lemoine.GDBPersistentClasses
       }
 
       m_shiftSummary = shiftSummary;
+      m_machine = shiftSummary.Machine;
       m_generator = generator;
     }
 

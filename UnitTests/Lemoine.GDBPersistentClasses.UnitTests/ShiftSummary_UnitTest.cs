@@ -45,12 +45,22 @@ namespace Lemoine.GDBPersistentClasses.UnitTests
           await ModelDAOHelper.DAOFactory.ShiftSummaryContentDAO.MakePersistentAsync (content);
           ModelDAOHelper.DAOFactory.Flush ();
 
+          // The section and the content are in the partitions of the machine of the summary (migration 2009)
+          var partitionRows = await Lemoine.Database.Persistent.NHibernateHelper.GetCurrentSession ()
+            .CreateSQLQuery ("""
+              SELECT CAST((SELECT count(*) FROM pgfkpart.shiftsummarysection_p1 WHERE shiftsummaryid = :id)
+                + (SELECT count(*) FROM pgfkpart.shiftsummarycontent_p1 WHERE shiftsummaryid = :id) AS integer)
+              """)
+            .SetInt32 ("id", summary.Id)
+            .UniqueResultAsync<int> ();
+
           var found = await ModelDAOHelper.DAOFactory.ShiftSummaryDAO.FindAsync (machine, DAY, null);
           var overlaps = await ModelDAOHelper.DAOFactory.ShiftSummaryDAO.FindOverlapsRangeAsync (machine, new UtcDateTimeRange (START.AddHours (7), START.AddHours (9)));
           var sections = await ModelDAOHelper.DAOFactory.ShiftSummarySectionDAO.FindBySummaryAsync (summary);
           var raw = await ModelDAOHelper.DAOFactory.ShiftSummaryContentDAO.FindAsync (summary, "Raw");
           var other = await ModelDAOHelper.DAOFactory.ShiftSummaryContentDAO.FindAsync (summary, "Claude");
           Assert.Multiple (() => {
+            Assert.That (partitionRows, Is.EqualTo (2));
             Assert.That (found?.Id, Is.EqualTo (summary.Id));
             Assert.That (found.Shift, Is.Null);
             Assert.That (found.DateTimeRange, Is.EqualTo (range));

@@ -45,6 +45,12 @@
                  cascade="none"
                  not-null="true"
                  not-found="exception" />
+    <!-- Partition key, always the machine of the shift summary -->
+    <many-to-one name="Machine" column="machineid" class="Machine"
+                 access="nosetter.camelcase-m-underscore"
+                 cascade="none"
+                 not-null="true"
+                 not-found="exception" />
     <property name="SectionKey" column="shiftsummarysectionkey"
               access="nosetter.camelcase-m-underscore"
               not-null="true" />
@@ -68,6 +74,12 @@
     <version name="Version" column="shiftsummarycontentversion"
              access="nosetter.camelcase-m-underscore" />
     <many-to-one name="ShiftSummary" column="shiftsummaryid" class="ShiftSummary"
+                 access="nosetter.camelcase-m-underscore"
+                 cascade="none"
+                 not-null="true"
+                 not-found="exception" />
+    <!-- Partition key, always the machine of the shift summary -->
+    <many-to-one name="Machine" column="machineid" class="Machine"
                  access="nosetter.camelcase-m-underscore"
                  cascade="none"
                  not-null="true"

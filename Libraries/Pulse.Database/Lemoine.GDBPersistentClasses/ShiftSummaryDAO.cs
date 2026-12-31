@@ -89,6 +89,7 @@ namespace Lemoine.GDBPersistentClasses
 
       return await NHibernateHelper.GetCurrentSession ()
         .CreateCriteria<ShiftSummarySection> ()
+        .Add (Restrictions.Eq ("Machine.Id", shiftSummary.Machine.Id)) // Partition key
         .Add (Restrictions.Eq ("ShiftSummary.Id", shiftSummary.Id))
         .AddOrder (Order.Asc ("SectionKey"))
         .ListAsync<IShiftSummarySection> ();
@@ -106,6 +107,7 @@ namespace Lemoine.GDBPersistentClasses
         .CreateCriteria<ShiftSummarySection> ()
         .CreateAlias ("ShiftSummary", "summary")
         .Add (Restrictions.Eq ("UpdateRequired", true))
+        .Add (Restrictions.Eq ("Machine.Id", machine.Id)) // Partition key
         .Add (Restrictions.Eq ("summary.Machine.Id", machine.Id))
         .Add (new SimpleExpression ("summary.DateTimeRange", range, "&&"))
         .AddOrder (Order.Desc ("summary.DateTimeRange"))
@@ -126,7 +128,7 @@ namespace Lemoine.GDBPersistentClasses
           UPDATE shiftsummarysection s SET shiftsummarysectionupdaterequired = TRUE
           FROM shiftsummary m
           WHERE s.shiftsummaryid = m.shiftsummaryid
-            AND m.machineid = :machineid AND m.shiftsummaryday = :day AND {shiftCondition}
+            AND s.machineid = :machineid AND m.machineid = :machineid AND m.shiftsummaryday = :day AND {shiftCondition}
             AND s.shiftsummarysectionkey = :sectionkey
             AND NOT s.shiftsummarysectionupdaterequired
           """)
@@ -151,7 +153,7 @@ namespace Lemoine.GDBPersistentClasses
           UPDATE shiftsummarysection s SET shiftsummarysectionupdaterequired = TRUE
           FROM shiftsummary m
           WHERE s.shiftsummaryid = m.shiftsummaryid
-            AND m.machineid = :machineid AND m.shiftsummarydatetimerange @> CAST(:at AS timestamp)
+            AND s.machineid = :machineid AND m.machineid = :machineid AND m.shiftsummarydatetimerange @> CAST(:at AS timestamp)
             AND s.shiftsummarysectionkey = :sectionkey
             AND NOT s.shiftsummarysectionupdaterequired
           """)
@@ -181,6 +183,7 @@ namespace Lemoine.GDBPersistentClasses
 
       return await NHibernateHelper.GetCurrentSession ()
         .CreateCriteria<ShiftSummaryContent> ()
+        .Add (Restrictions.Eq ("Machine.Id", shiftSummary.Machine.Id)) // Partition key
         .Add (Restrictions.Eq ("ShiftSummary.Id", shiftSummary.Id))
         .Add (Restrictions.Eq ("Generator", generator))
         .UniqueResultAsync<IShiftSummaryContent> ();
@@ -195,6 +198,7 @@ namespace Lemoine.GDBPersistentClasses
 
       return await NHibernateHelper.GetCurrentSession ()
         .CreateCriteria<ShiftSummaryContent> ()
+        .Add (Restrictions.Eq ("Machine.Id", shiftSummary.Machine.Id)) // Partition key
         .Add (Restrictions.Eq ("ShiftSummary.Id", shiftSummary.Id))
         .ListAsync<IShiftSummaryContent> ();
     }
