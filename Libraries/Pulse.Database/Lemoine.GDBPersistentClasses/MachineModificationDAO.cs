@@ -901,8 +901,10 @@ WHERE machinemodificationmachineid={machine.Id}
       else { // !partitionExists
         // Note: if the parent table is partitioned by pgfkpart, ON CONFLICT is not effective,
         // because the conflict happens in the partition the trigger inserts into
+        // No conflict target, so that it is valid with and without the native partitioning:
+        // the machine is then part of the primary key
         var onConflict = Lemoine.Info.ConfigSet.LoadAndGet<bool> (UPSERT_ACTIVE_KEY, UPSERT_ACTIVE_DEFAULT)
-          ? "ON CONFLICT (modificationid) DO NOTHING"
+          ? "ON CONFLICT DO NOTHING"
           : "";
         return $"""
 INSERT INTO machinemodificationstatus (modificationid, machinemodificationstatusmachineid, modificationstatuspriority, analysisiterations, analysistotalduration)

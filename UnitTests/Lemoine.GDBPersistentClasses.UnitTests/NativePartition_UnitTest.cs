@@ -1,0 +1,269 @@
+// Copyright (C) 2026 Atsora Solutions
+//
+// SPDX-License-Identifier: Apache-2.0
+
+using System;
+using System.Globalization;
+using Lemoine.Core.Log;
+using Lemoine.Database.Persistent;
+using Lemoine.Model;
+using Lemoine.ModelDAO;
+using NUnit.Framework;
+
+namespace Lemoine.GDBPersistentClasses.UnitTests
+{
+  /// <summary>
+  /// Life cycle of the native partitions with the machines (migrations 2007 and 2008)
+  ///
+  /// The tables testpartitionslot and testpartitioncycle, that references the first one, are created by the test.
+  /// Everything is made in a transaction that is rolled back
+  /// </summary>
+  [TestFixture]
+  public class NativePartition_UnitTest
+  {
+    static readonly ILog log = LogManager.GetLogger (typeof (NativePartition_UnitTest).FullName);
+
+    string previousDSNName;
+
+    [OneTimeSetUp]
+    public void Init ()
+    {
+      previousDSNName = System.Environment.GetEnvironmentVariable ("DefaultDSNName");
+      System.Environment.SetEnvironmentVariable ("DefaultDSNName", Lemoine.Info.Constants.DEFAULT_DSN_UNIT_TEST_NAME);
+      ModelDAOHelper.ModelFactory = new GDBPersistentClassFactory ();
+    }
+
+    [OneTimeTearDown]
+    public void Dispose ()
+    {
+      if (previousDSNName != null) {
+        System.Environment.SetEnvironmentVariable ("DefaultDSNName", previousDSNName);
+      }
+    }
+
+    /// <summary>
+    /// The partitions of a new machine are created with it
+    /// </summary>
+    [Test]
+    public void TestNewMachine ()
+    {
+      RunInRolledBackTransaction (() => {
+        var machine = CreateMachine ("TestNativePartitionNew");
+
+        Assert.Multiple (() => {
+          Assert.That (IsPartition ("testpartitionslot", machine.Id), Is.True);
+          Assert.That (IsPartition ("testpartitioncycle", machine.Id), Is.True);
+        });
+
+        Execute ($"INSERT INTO public.testpartitionslot (machineid) VALUES ({machine.Id})");
+        Assert.That (ScalarLong ($"SELECT count (*) FROM pgfkpart.testpartitionslot_p{machine.Id}"), Is.EqualTo (1));
+      });
+    }
+
+    /// <summary>
+    /// The partitions are dropped with their data when the machine is deleted,
+    /// in the right order when a table references another one or itself
+    /// </summary>
+    [Test]
+    public void TestDeleteMachine ()
+    {
+      RunInRolledBackTransaction (() => {
+        var other = CreateMachine ("TestNativePartitionOther");
+        var machine = CreateMachine ("TestNativePartitionDelete");
+        foreach (var id in new int[] { other.Id, machine.Id }) {
+          Execute ($@"
+WITH s AS (INSERT INTO public.testpartitionslot (machineid) VALUES ({id}) RETURNING slotid),
+     c AS (SELECT nextval ('public.testpartitioncycle_cycleid_seq') AS cycleid)
+INSERT INTO public.testpartitioncycle (cycleid, machineid, slotid, parentid)
+SELECT c.cycleid, {id}, s.slotid, c.cycleid FROM s, c");
+        }
+
+        Execute ($"DELETE FROM public.machine WHERE machineid = {machine.Id}");
+
+        Assert.Multiple (() => {
+          Assert.That (IsPartition ("testpartitionslot", machine.Id), Is.False);
+          Assert.That (IsPartition ("testpartitioncycle", machine.Id), Is.False);
+          Assert.That (ScalarString ($"SELECT to_regclass ('pgfkpart.testpartitionslot_p{machine.Id}')::text"), Is.Null);
+          Assert.That (ScalarLong ("SELECT count (*) FROM public.testpartitionslot"), Is.EqualTo (1));
+          Assert.That (ScalarLong ($"SELECT count (*) FROM public.testpartitioncycle WHERE machineid = {other.Id}"), Is.EqualTo (1));
+        });
+      });
+    }
+
+    /// <summary>
+    /// The missing partitions are created once, and the partitions without any machine are dropped
+    /// </summary>
+    [Test]
+    public void TestCompleteAndDropOrphans ()
+    {
+      RunInRolledBackTransaction (() => {
+        var machines = ScalarLong ("SELECT count (*) FROM public.machine");
+        Assert.That (machines, Is.GreaterThan (0));
+
+        Execute ("SELECT public.nativepartitioncomplete ()");
+        Assert.Multiple (() => {
+          Assert.That (ScalarLong ("SELECT count (*) FROM public.nativepartitions WHERE tablename = 'testpartitionslot'"), Is.EqualTo (machines));
+          Assert.That (ScalarLong ("SELECT public.nativepartitioncomplete ()"), Is.EqualTo (0));
+          Assert.That (ScalarLong ("SELECT public.nativepartitiondroporphans ()"), Is.EqualTo (0));
+        });
+
+        var orphanId = 1 + ScalarLong ("SELECT max (machineid) FROM public.machine");
+        Execute ($"SELECT public.nativepartitioncreate ('public.testpartitionslot', {orphanId})");
+        Assert.Multiple (() => {
+          Assert.That (ScalarLong ("SELECT public.nativepartitiondroporphans ()"), Is.EqualTo (1));
+          Assert.That (IsPartition ("testpartitionslot", orphanId), Is.False);
+          Assert.That (ScalarLong ("SELECT count (*) FROM public.nativepartitions WHERE tablename = 'testpartitionslot'"), Is.EqualTo (machines));
+        });
+      });
+    }
+
+    /// <summary>
+    /// Tables of the migration 2008: a cycle and its operation slot are in the partitions of their machine,
+    /// a cycle can't reference the operation slot of another machine,
+    /// the deletion of the operation slot only resets the reference, the deletion of the machine drops the partitions
+    /// </summary>
+    [Test]
+    public void TestOperationSlotCycle ()
+    {
+      RunInRolledBackTransaction (() => {
+        var machine = CreateMachine ("TestNativePartitionCycle");
+        var other = CreateMachine ("TestNativePartitionCycleOther");
+        Execute ($@"
+WITH s AS (
+  INSERT INTO operationslot (machineid, operationslotdatetimerange, operationslotdayrange)
+  VALUES ({machine.Id}, '[2091-05-07 10:00,2091-05-07 11:00)', '[2091-05-07,2091-05-08)') RETURNING operationslotid)
+INSERT INTO operationcycle (machineid, operationcyclebegin, operationcyclestatus, operationslotid)
+SELECT {machine.Id}, '2091-05-07 10:00', 0, operationslotid FROM s");
+        Assert.Multiple (() => {
+          Assert.That (ScalarLong ($"SELECT count (*) FROM pgfkpart.operationslot_p{machine.Id}"), Is.EqualTo (1));
+          Assert.That (ScalarLong ($"SELECT count (*) FROM pgfkpart.operationcycle_p{machine.Id} WHERE operationslotid IS NOT NULL"), Is.EqualTo (1));
+        });
+
+        Execute ("SAVEPOINT s");
+        var ex = Assert.Catch (() => Execute ($@"
+INSERT INTO operationcycle (machineid, operationcyclebegin, operationcyclestatus, operationslotid)
+SELECT {other.Id}, '2091-05-07 10:00', 0, operationslotid FROM operationslot WHERE machineid = {machine.Id}"));
+        Assert.That (ex.ToString (), Does.Contain ("fk_operationcycle_operationslot"));
+        Execute ("ROLLBACK TO SAVEPOINT s");
+
+        Execute ($"DELETE FROM operationslot WHERE machineid = {machine.Id}");
+        Assert.That (ScalarLong ($"SELECT count (*) FROM operationcycle WHERE machineid = {machine.Id} AND operationslotid IS NULL"), Is.EqualTo (1));
+
+        Execute ($"DELETE FROM machine WHERE machineid = {machine.Id}");
+        Assert.Multiple (() => {
+          Assert.That (IsPartition ("operationslot", machine.Id), Is.False);
+          Assert.That (IsPartition ("operationcycle", machine.Id), Is.False);
+          Assert.That (IsPartition ("operationcycle", other.Id), Is.True);
+        });
+      });
+    }
+
+    /// <summary>
+    /// An operation that is used by an operation slot can't be deleted, the other ones can
+    /// </summary>
+    [Test]
+    public void TestDeleteOperation ()
+    {
+      RunInRolledBackTransaction (() => {
+        var machine = CreateMachine ("TestNativePartitionOperation");
+        Execute ("""
+INSERT INTO operation (operationname, operationtypeid)
+SELECT n, min (operationtypeid) FROM operationtype, unnest (ARRAY['TestNativePartitionUsed', 'TestNativePartitionNotUsed']) n GROUP BY n
+""");
+        Execute ($@"
+INSERT INTO operationslot (machineid, operationslotdatetimerange, operationslotdayrange, operationid)
+SELECT {machine.Id}, '[2091-05-07 10:00,2091-05-07 11:00)', '[2091-05-07,2091-05-08)', operationid
+FROM operation WHERE operationname = 'TestNativePartitionUsed'");
+
+        Execute ("SAVEPOINT s");
+        var ex = Assert.Catch (() => Execute ("DELETE FROM operation WHERE operationname = 'TestNativePartitionUsed'"));
+        Assert.That (ex.ToString (), Does.Contain ("fk_operationslot_operation"));
+        Execute ("ROLLBACK TO SAVEPOINT s");
+
+        Execute ("DELETE FROM operation WHERE operationname = 'TestNativePartitionNotUsed'");
+        Assert.That (ScalarLong ("SELECT count (*) FROM operation WHERE operationname LIKE 'TestNativePartition%'"), Is.EqualTo (1));
+      });
+    }
+
+    /// <summary>
+    /// A table that is not natively partitioned is refused
+    /// </summary>
+    [Test]
+    public void TestNotPartitionedTable ()
+    {
+      RunInRolledBackTransaction (() => {
+        var ex = Assert.Catch (() => Execute ("SELECT public.nativepartitioncreate ('public.machine', 1)"));
+        Assert.That (ex.ToString (), Does.Contain ("is not natively partitioned"));
+      });
+    }
+
+    static void RunInRolledBackTransaction (Action action)
+    {
+      using (var session = ModelDAOHelper.DAOFactory.OpenSession ())
+      using (var transaction = session.BeginTransaction ()) {
+        try {
+          Execute (@"
+CREATE TABLE public.testpartitionslot (
+  slotid serial,
+  machineid integer NOT NULL REFERENCES public.machine ON DELETE CASCADE,
+  PRIMARY KEY (slotid, machineid)
+) PARTITION BY LIST (machineid);
+CREATE TABLE public.testpartitioncycle (
+  cycleid serial,
+  machineid integer NOT NULL REFERENCES public.machine ON DELETE CASCADE,
+  slotid integer,
+  parentid integer,
+  PRIMARY KEY (cycleid, machineid),
+  FOREIGN KEY (slotid, machineid) REFERENCES public.testpartitionslot ON DELETE SET NULL (slotid),
+  FOREIGN KEY (parentid, machineid) REFERENCES public.testpartitioncycle ON DELETE SET NULL (parentid)
+) PARTITION BY LIST (machineid)");
+          action ();
+        }
+        finally {
+          transaction.Rollback ();
+        }
+      }
+    }
+
+    static IMonitoredMachine CreateMachine (string name)
+    {
+      var daoFactory = ModelDAOHelper.DAOFactory;
+      var machine = ModelDAOHelper.ModelFactory.CreateMonitoredMachine ();
+      machine.Name = name;
+      machine.MonitoringType = daoFactory.MachineMonitoringTypeDAO.FindById (2); // Monitored
+      daoFactory.MonitoredMachineDAO.MakePersistent (machine);
+      daoFactory.FlushData ();
+      return machine;
+    }
+
+    static bool IsPartition (string table, long machineId) =>
+      1 == ScalarLong ($@"
+SELECT count (*) FROM public.nativepartitions
+ WHERE tablename = '{table}' AND keyid = {machineId} AND partitionname = '{table}_p{machineId}'");
+
+    static void Execute (string sql)
+    {
+      using (var command = NHibernateHelper.GetCurrentSession ().Connection.CreateCommand ()) {
+        command.CommandText = sql;
+        command.ExecuteNonQuery ();
+      }
+    }
+
+    static long ScalarLong (string sql)
+    {
+      using (var command = NHibernateHelper.GetCurrentSession ().Connection.CreateCommand ()) {
+        command.CommandText = sql;
+        return Convert.ToInt64 (command.ExecuteScalar (), CultureInfo.InvariantCulture);
+      }
+    }
+
+    static string ScalarString (string sql)
+    {
+      using (var command = NHibernateHelper.GetCurrentSession ().Connection.CreateCommand ()) {
+        command.CommandText = sql;
+        var result = command.ExecuteScalar ();
+        return (result is null || result is DBNull) ? null : Convert.ToString (result, CultureInfo.InvariantCulture);
+      }
+    }
+  }
+}

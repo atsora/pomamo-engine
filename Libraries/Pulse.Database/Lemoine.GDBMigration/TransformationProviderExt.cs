@@ -1189,6 +1189,20 @@ where table_schema='public' and table_name='{tableName}'");
     }
 
     /// <summary>
+    /// Is the specified table natively partitioned by PostgreSQL (and not by pgfkpart, see IsPartitioned) ?
+    /// </summary>
+    /// <param name="schemaName"></param>
+    /// <param name="tableName"></param>
+    /// <returns></returns>
+    public bool IsNativelyPartitioned (string schemaName, string tableName)
+    {
+      var count = Database.ExecuteScalar ($"""
+        SELECT count(*) FROM pg_catalog.pg_partitioned_table WHERE partrelid = to_regclass ('{schemaName}.{tableName}')
+        """);
+      return 0 < Convert.ToInt64 (count);
+    }
+
+    /// <summary>
     /// Partition a table
     /// </summary>
     /// <param name="schemaName"></param>
@@ -1198,6 +1212,11 @@ where table_schema='public' and table_name='{tableName}'");
     public bool PartitionTable (string schemaName, string tableName, string partitioningTableName)
     {
       try {
+        if (IsNativelyPartitioned (schemaName, tableName)) {
+          log.Info ($"PartitionTable: {schemaName}.{tableName} is already natively partitioned");
+          return true;
+        }
+
         using (System.Data.IDataReader reader = Database.ExecuteQuery (@"SELECT schema_name
 FROM information_schema.schemata
 WHERE schema_name = 'pgfkpart'")) {
@@ -1248,6 +1267,11 @@ WHERE schema_name = 'pgfkpart'")) {
     public bool UnpartitionTable (string tableName)
     {
       try {
+        if (IsNativelyPartitioned ("public", tableName)) {
+          log.Error ($"UnpartitionTable: {tableName} is natively partitioned, not by pgfkpart");
+          return false;
+        }
+
         using (System.Data.IDataReader reader = Database.ExecuteQuery (@"SELECT schema_name
 FROM information_schema.schemata
 WHERE schema_name = 'pgfkpart'")) {

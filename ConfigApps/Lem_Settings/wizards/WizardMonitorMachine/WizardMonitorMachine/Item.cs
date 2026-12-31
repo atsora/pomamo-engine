@@ -4,6 +4,7 @@
 
 using System;
 using System.Collections.Generic;
+using Lemoine.Core.ExceptionManagement;
 using Lemoine.ModelDAO;
 using Lemoine.Settings;
 using Lemoine.Model;
@@ -161,6 +162,19 @@ namespace WizardMonitorMachine
     /// <param name="revision">Revision that is going to be applied when the function returns</param>
     public void Finalize (ItemData data, ref IList<string> warnings, ref IRevision revision)
     {
+      // A new monitored machine may create partitions: retry in case of a conflict with the services
+      LockFailureRetry.Run (() => SaveMonitoredMachine (data));
+
+      // Clear all controls in CncDocument
+      IDictionary<string, CncDocument> xmlData = data.Get<Dictionary<string, CncDocument>> (XML_DATA);
+      foreach (string key in xmlData.Keys) {
+        CncDocument cncDoc = xmlData[key];
+        cncDoc.DisposeAllControls ();
+      }
+    }
+
+    void SaveMonitoredMachine (ItemData data)
+    {
       using (IDAOSession session = ModelDAOHelper.DAOFactory.OpenSession ()) {
         using (IDAOTransaction transaction = session.BeginTransaction ()) {
           // Get the machine
@@ -181,13 +195,6 @@ namespace WizardMonitorMachine
 
           transaction.Commit ();
         }
-      }
-
-      // Clear all controls in CncDocument
-      IDictionary<string, CncDocument> xmlData = data.Get<Dictionary<string, CncDocument>> (XML_DATA);
-      foreach (string key in xmlData.Keys) {
-        CncDocument cncDoc = xmlData[key];
-        cncDoc.DisposeAllControls ();
       }
     }
 
