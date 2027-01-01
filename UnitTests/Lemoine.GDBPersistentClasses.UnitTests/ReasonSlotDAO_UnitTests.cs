@@ -61,6 +61,35 @@ namespace Lemoine.GDBPersistentClasses.UnitTests
     }
 
     /// <summary>
+    /// A reason slot is stored in the partition of its machine,
+    /// and a reason that is used by a reason slot can't be deleted (migration 2010)
+    /// </summary>
+    [Test]
+    public void TestNativePartition ()
+    {
+      using (IDAOSession session = ModelDAOHelper.DAOFactory.OpenSession ())
+      using (IDAOTransaction transaction = session.BeginTransaction ()) {
+        try {
+          var nhibernateSession = NHibernateHelper.GetCurrentSession ();
+          var machine = ModelDAOHelper.DAOFactory.MonitoredMachineDAO.FindById (2);
+          var reasonSlot = ModelDAOHelper.DAOFactory.ReasonSlotDAO.FindById (240450, machine);
+          var partitionRows = nhibernateSession
+            .CreateSQLQuery ("SELECT CAST(count(*) AS integer) FROM pgfkpart.reasonslot_p2 WHERE reasonslotid = 240450")
+            .UniqueResult<int> ();
+          Assert.That (partitionRows, Is.EqualTo (1));
+
+          Assert.That (() => nhibernateSession
+            .CreateSQLQuery ("DELETE FROM reason WHERE reasonid = :id")
+            .SetInt32 ("id", reasonSlot.Reason.Id)
+            .ExecuteUpdate (), Throws.Exception);
+        }
+        finally {
+          transaction.Rollback ();
+        }
+      }
+    }
+
+    /// <summary>
     /// Test FindOverlapsRangeDescending
     /// </summary>
     [Test]

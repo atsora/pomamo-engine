@@ -123,6 +123,41 @@ namespace Lemoine.GDBMigration
         """);
     }
 
+    /// <summary>
+    /// Replace the references to a missing row (not enforced by pg_fkpart) by the reference to a default row, with a warning.
+    /// To run before ConvertToNative, that else deletes the rows with an orphan reference in a column that is not nullable
+    /// </summary>
+    /// <param name="table"></param>
+    /// <param name="column"></param>
+    /// <param name="referencedTable"></param>
+    /// <param name="referencedColumn"></param>
+    /// <param name="defaultId">Id of the default row in referencedTable. The migration fails if it is needed and does not exist</param>
+    public void ReplaceOrphanReferences (string table, string column, string referencedTable, string referencedColumn, int defaultId)
+    {
+      CheckIdentifiers (table, column, referencedTable, referencedColumn);
+      m_database.ExecuteNonQuery ($"""
+        DO $$
+        DECLARE
+          v_count bigint;
+        BEGIN
+          UPDATE public.{table} t SET {column} = {defaultId}
+           WHERE t.{column} IS NOT NULL
+             AND NOT EXISTS (SELECT 1 FROM public.{referencedTable} f WHERE f.{referencedColumn} = t.{column});
+          GET DIAGNOSTICS v_count = ROW_COUNT;
+          IF v_count > 0 THEN
+            IF NOT EXISTS (SELECT 1 FROM public.{referencedTable} WHERE {referencedColumn} = {defaultId}) THEN
+              RAISE EXCEPTION 'np_convert: % rows of {table} reference a missing row of {referencedTable}, and the default one {defaultId} does not exist', v_count;
+            END IF;
+            RAISE WARNING 'np_convert: % rows of {table} reference a missing row of {referencedTable} with {column}: replaced by {defaultId}', v_count;
+          END IF;
+        END
+        $$
+        """);
+      // A table can't be altered while some checks of a deferred constraint are pending
+      m_database.ExecuteNonQuery ("SET CONSTRAINTS ALL IMMEDIATE");
+      m_database.ExecuteNonQuery ("SET CONSTRAINTS ALL DEFERRED");
+    }
+
     static void CheckIdentifiers (params string[] names)
     {
       foreach (var name in names) {
