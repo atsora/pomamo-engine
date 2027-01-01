@@ -186,6 +186,50 @@ FROM operation WHERE operationname = 'TestNativePartitionUsed'");
     }
 
     /// <summary>
+    /// A new machine gets its first observation state slot in its partition.
+    /// The deletion of a user keeps the slot, a machine observation state that is used can't be deleted,
+    /// and two slots of a machine can't overlap
+    /// </summary>
+    [Test]
+    public void TestObservationStateSlot ()
+    {
+      RunInRolledBackTransaction (() => {
+        var machine = CreateMachine ("TestNativePartitionObservation");
+        var other = CreateMachine ("TestNativePartitionObservationOther");
+        Assert.Multiple (() => {
+          Assert.That (ScalarLong ($"SELECT count (*) FROM pgfkpart.observationstateslot_p{machine.Id}"), Is.EqualTo (1));
+          Assert.That (ScalarLong ($"SELECT count (*) FROM pgfkpart.observationstateslot_p{other.Id}"), Is.EqualTo (1));
+        });
+
+        Execute ("INSERT INTO usertable (username, userlogin) VALUES ('TestNativePartition', 'TestNativePartition')");
+        Execute ($"UPDATE observationstateslot SET userid = (SELECT userid FROM usertable WHERE userlogin = 'TestNativePartition') WHERE machineid = {machine.Id}");
+        Execute ("DELETE FROM usertable WHERE userlogin = 'TestNativePartition'");
+        Assert.That (ScalarLong ($"SELECT count (*) FROM observationstateslot WHERE machineid = {machine.Id} AND userid IS NULL"), Is.EqualTo (1));
+
+        Execute ("SAVEPOINT s");
+        // Only used by the observation state slots
+        Execute ("INSERT INTO machineobservationstate (machineobservationstatename, machineobservationstateuserrequired, machineobservationstateshiftrequired) VALUES ('TestNativePartition', FALSE, FALSE)");
+        Execute ($"UPDATE observationstateslot SET machineobservationstateid = (SELECT machineobservationstateid FROM machineobservationstate WHERE machineobservationstatename = 'TestNativePartition') WHERE machineid = {machine.Id}");
+        var ex = Assert.Catch (() => Execute ("DELETE FROM machineobservationstate WHERE machineobservationstatename = 'TestNativePartition'"));
+        Assert.That (ex.ToString (), Does.Contain ("fk_observationstateslot_machineobservationstate"));
+        Execute ("ROLLBACK TO SAVEPOINT s");
+
+        ex = Assert.Catch (() => Execute ($@"
+INSERT INTO observationstateslot (machineid, observationstateslotdatetimerange, observationstateslotdayrange, machineobservationstateid)
+VALUES ({machine.Id}, '[2091-05-07 10:00,2091-05-07 11:00)', '[2091-05-07,2091-05-08)', 2);
+SET CONSTRAINTS ALL IMMEDIATE"));
+        Assert.That (ex.ToString (), Does.Contain ("nooverlap").Or.Contain ("excl"));
+        Execute ("ROLLBACK TO SAVEPOINT s");
+
+        Execute ($"DELETE FROM machine WHERE machineid = {machine.Id}");
+        Assert.Multiple (() => {
+          Assert.That (IsPartition ("observationstateslot", machine.Id), Is.False);
+          Assert.That (IsPartition ("observationstateslot", other.Id), Is.True);
+        });
+      });
+    }
+
+    /// <summary>
     /// A table that is not natively partitioned is refused
     /// </summary>
     [Test]
