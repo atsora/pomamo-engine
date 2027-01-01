@@ -41,6 +41,7 @@ namespace Lemoine.Info
     static readonly string REPORTS_INSTALL_DIR_KEY = "ReportsInstallDir";
     static readonly string TOMCAT_INSTALL_DIR_KEY = "TomcatInstallDir";
     static readonly string REPORTWEBAPP_INSTALL_DIR_KEY = "ReportWebAppInstallDir";
+    static readonly string WEBAPP_INSTALL_DIR_KEY = "WebAppInstallDir";
 
 #if ATSORA
     static readonly string COMPANY_NAME = "Atsora";
@@ -192,6 +193,25 @@ namespace Lemoine.Info
           log.Fatal ($"ReportWebAppInstallationDirectory: (with deprecated KeyNotFoundException) config key {REPORTWEBAPP_INSTALL_DIR_KEY} was not defined", ex);
           return null;
         }
+      }
+    }
+
+    /// <summary>
+    /// Installation directory of the web app, when it is installed on this computer
+    /// 
+    /// This corresponds to config key "WebAppInstallDir", set in the registry by the Windows installer
+    /// of the web app. Default on Linux: the directory of its Debian package
+    /// 
+    /// Return null if it was not defined
+    /// </summary>
+    public static string WebAppInstallationDirectory
+    {
+      get {
+        var defaultDirectory = RuntimeInformation.IsOSPlatform (OSPlatform.Linux)
+          ? $"/var/www/{LINUX_PACKAGE_NAME}"
+          : "";
+        var result = Lemoine.Info.ConfigSet.LoadAndGet (WEBAPP_INSTALL_DIR_KEY, defaultDirectory);
+        return string.IsNullOrEmpty (result) ? null : result;
       }
     }
 
