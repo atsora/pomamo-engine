@@ -324,6 +324,7 @@ namespace Lemoine.GDBMigration
           v_old regclass;
           v_kind "char";
           v_pgfkpart boolean := FALSE;
+          v_owner name;
           v_keytable text;
           v_keytablecolumn text;
           v_pkey text;
@@ -429,6 +430,9 @@ namespace Lemoine.GDBMigration
           EXECUTE format ('CREATE TABLE public.%I (LIKE %s INCLUDING ALL EXCLUDING INDEXES) %s', p_table, v_old,
                           CASE WHEN p_native THEN format ('PARTITION BY LIST (%I)', p_key) ELSE '' END);
           v_table := format ('public.%I', p_table)::regclass;
+          -- A sequence must have the same owner as its table. The user of the upgrade may be another super user
+          SELECT pg_get_userbyid (relowner) INTO STRICT v_owner FROM pg_catalog.pg_class WHERE oid = v_old;
+          EXECUTE format ('ALTER TABLE %s OWNER TO %I', v_table, v_owner);
           IF p_native THEN
             EXECUTE format ('ALTER TABLE %s ALTER COLUMN %I SET NOT NULL', v_table, p_key);
           END IF;
@@ -537,6 +541,10 @@ namespace Lemoine.GDBMigration
           IF p_native THEN
             FOREACH v_id IN ARRAY v_ids LOOP
               PERFORM public.nativepartitioncreate (v_table, v_id);
+            END LOOP;
+            FOR r IN SELECT i.inhrelid::regclass AS partition FROM pg_catalog.pg_inherits i JOIN pg_catalog.pg_class c ON c.oid = i.inhrelid
+                      WHERE i.inhparent = v_table AND pg_get_userbyid (c.relowner) <> v_owner LOOP
+              EXECUTE format ('ALTER TABLE %s OWNER TO %I', r.partition, v_owner);
             END LOOP;
           END IF;
 

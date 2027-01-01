@@ -136,6 +136,7 @@ namespace Lemoine.GDBMigration
         DECLARE
           v_table text;
           v_name text;
+          v_owner name;
           v_partition regclass;
         BEGIN
           SELECT tablename INTO v_table FROM public.nativepartitiontables WHERE tableid = p_table;
@@ -162,6 +163,11 @@ namespace Lemoine.GDBMigration
             RAISE EXCEPTION 'nativepartitioncreate: pgfkpart.% already exists but is not a partition of %', v_name, p_table;
           END IF;
           EXECUTE format ('CREATE TABLE pgfkpart.%I (LIKE %s INCLUDING ALL EXCLUDING INDEXES EXCLUDING IDENTITY)', v_name, p_table);
+          -- Same owner as the table, also if another super user creates the partition
+          SELECT pg_get_userbyid (relowner) INTO STRICT v_owner FROM pg_catalog.pg_class WHERE oid = p_table;
+          IF v_owner <> current_user THEN
+            EXECUTE format ('ALTER TABLE pgfkpart.%I OWNER TO %I', v_name, v_owner);
+          END IF;
           EXECUTE format ('ALTER TABLE %s ATTACH PARTITION pgfkpart.%I FOR VALUES IN (%s)', p_table, v_name, p_keyid);
           RETURN format ('pgfkpart.%I', v_name)::regclass;
         END
