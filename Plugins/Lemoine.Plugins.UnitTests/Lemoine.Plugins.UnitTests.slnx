@@ -19,6 +19,7 @@
   </Folder>
   <Folder Name="/Plugins/">
     <Project Path="../Lemoine.Plugin.IdleTimePerPeriod2/Lemoine.Plugin.IdleTimePerPeriod2.csproj" />
+    <Project Path="../Lemoine.Plugin.MaintenanceAction/Lemoine.Plugin.MaintenanceAction.csproj" />
     <Project Path="../Lemoine.Plugin.ProductionSwitcher/Lemoine.Plugin.ProductionSwitcher.csproj" />
     <Project Path="../Lemoine.Plugin.ReasonDefaultManagement/Lemoine.Plugin.ReasonDefaultManagement.csproj" />
     <Project Path="../Lemoine.Plugin.SetupSwitcher/Lemoine.Plugin.SetupSwitcher.csproj" />

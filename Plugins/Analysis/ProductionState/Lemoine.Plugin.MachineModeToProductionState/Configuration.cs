@@ -62,7 +62,7 @@ namespace Lemoine.Plugin.MachineModeToProductionState
     /// <summary>
     /// Production rate
     /// </summary>
-    [PluginConf ("Double", "Production rate", Description = "Production rate", Parameters = "100:3", Multiple = false, Optional = false)]
+    [PluginConf ("Double", "Production rate", Description = "Optionally a production rate", Parameters = "100:3", Multiple = false, Optional = true)]
     public double? ProductionRate { get; set; }
 
     /// <summary>

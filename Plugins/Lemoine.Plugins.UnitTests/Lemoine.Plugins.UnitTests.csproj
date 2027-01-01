@@ -45,6 +45,7 @@
     <ProjectReference Include="..\..\Libraries\Lemoine.ModelDAO\Lemoine.ModelDAO.csproj" />
     <ProjectReference Include="..\..\UnitTests\Lemoine.UnitTests\Lemoine.UnitTests.csproj" />
     <ProjectReference Include="..\Lemoine.Plugin.IdleTimePerPeriod2\Lemoine.Plugin.IdleTimePerPeriod2.csproj" />
+    <ProjectReference Include="..\Lemoine.Plugin.MaintenanceAction\Lemoine.Plugin.MaintenanceAction.csproj" />
     <ProjectReference Include="..\Lemoine.Plugin.ProductionSwitcher\Lemoine.Plugin.ProductionSwitcher.csproj" />
     <ProjectReference Include="..\Lemoine.Plugin.ReasonDefaultManagement\Lemoine.Plugin.ReasonDefaultManagement.csproj" />
     <ProjectReference Include="..\Lemoine.Plugin.SetupSwitcher\Lemoine.Plugin.SetupSwitcher.csproj" />

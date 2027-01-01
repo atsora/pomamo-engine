@@ -81,10 +81,13 @@ namespace Lemoine.Alert.GDBListeners
             //       This is not fully clear why yet, but it generates a message when the Unproxy() method is called.
             //       Because the event data is read only, FindById may be used instead of Lock.
             // TODO: understand what exactly happens with Lock and Unproxy
+            var eventId = firstData.Id;
             firstData = ModelDAOHelper.DAOFactory.EventDAO
-              .FindById (firstData.Id);
+              .FindById (eventId);
             if (null == firstData) {
-              log.Fatal ($"GetData: event with id {firstData.Id} does not exist, this is unexpected");
+              log.Fatal ($"GetData: event with id {eventId} does not exist, this is unexpected => skip it");
+              m_fetched.RemoveAt (0);
+              return GetData (); // Try the next one
             }
             firstData.Unproxy ();
             // - serialization

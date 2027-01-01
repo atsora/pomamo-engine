@@ -51,7 +51,7 @@ namespace Lemoine.Plugin.NextSpecificMachineMode
     /// <summary>
     /// Maximum duration between the original date/time and the dynamic end, else NoData is returned
     /// </summary>
-    [PluginConf ("MaxDuration", "Max duration", Description = "Maximum duration between the source date/time and the dynamic end (else NoData is returned)", Multiple = false, Optional = true)]
+    [PluginConf ("DurationPicker", "Max duration", Description = "Maximum duration between the source date/time and the dynamic end (else NoData is returned)", Multiple = false, Optional = true)]
     public TimeSpan? MaxDuration { get; set; } = null;
 
     /// <summary>

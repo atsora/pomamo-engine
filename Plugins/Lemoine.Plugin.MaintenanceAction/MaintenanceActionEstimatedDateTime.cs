@@ -136,7 +136,7 @@ namespace Lemoine.Plugin.MaintenanceAction
             .FindOverlapsRangeDescending (this.MaintenanceAction.Machine, new UtcDateTimeRange (new LowerBound<DateTime> (null), new UpperBound<DateTime> (null)), TimeSpan.FromDays (1))
             .Where (s => s.Running);
           foreach (var reasonSlot in reasonSlots) {
-            if (reasonSlot.Duration.HasValue) {
+            if (!reasonSlot.Duration.HasValue) {
               log.Fatal ("GetTimeFromExceededMachiningDuration: reason slot with no duration");
               Debug.Assert (false);
             }
