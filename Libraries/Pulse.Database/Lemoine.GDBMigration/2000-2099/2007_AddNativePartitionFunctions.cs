@@ -14,10 +14,13 @@ namespace Lemoine.GDBMigration
   ///
   /// A natively partitioned table is a table that is partitioned by LIST on a single column, with a foreign key
   /// from this column to machine, monitoredmachine, machinemodule or linetable (the key table).
-  /// There is no additional catalog to keep synchronized: everything is read from the PostgreSQL catalog.
+  /// It is read from the PostgreSQL catalog, so there is nothing to keep synchronized, except for the tables of partitionedtable:
+  /// their criteria are used instead. It is required for a second level of partitions by date.
   /// The partitions are pgfkpart.{table}_p{id}, as with pg_fkpart
   ///
-  /// <item>nativepartitiontables: view of the natively partitioned tables</item>
+  /// <item>partitionedtable: table of the partitioning criteria that can't be deduced from the catalog</item>
+  /// <item>partitionstatus: view of the partitioning (native, pgfkpart, unpartitioned) and of the partition keys of the tables</item>
+  /// <item>nativepartitiontables: view of the natively partitioned tables, with a single level</item>
   /// <item>nativepartitions: view of their partitions</item>
   /// <item>nativepartitioncreate: create if needed the partition of a table</item>
   /// <item>nativepartitioncreatekey: create the partitions of all the tables for a new row of a key table</item>
@@ -26,7 +29,7 @@ namespace Lemoine.GDBMigration
   /// <item>nativepartitiondroporphans: drop the partitions whose row in the key table does not exist any more</item>
   /// <item>triggers _partition_insert and _partition_delete on the key tables</item>
   ///
-  /// The cncdata tables (sub-partitioned by date) are excluded: they have their own functions
+  /// The tables with a second level by date (cncdata) are excluded from the functions and the triggers: they have their own functions
   /// </summary>
   [Migration (2007)]
   public class AddNativePartitionFunctions : MigrationExt
@@ -48,6 +51,7 @@ namespace Lemoine.GDBMigration
     /// </summary>
     override public void Up ()
     {
+      AddPartitionedTable ();
       AddViews ();
       AddCreateFunctions ();
       AddDropFunctions ();
@@ -70,37 +74,83 @@ namespace Lemoine.GDBMigration
       Database.ExecuteNonQuery ("DROP FUNCTION IF EXISTS public.nativepartitiondropkey (text, integer)");
       Database.ExecuteNonQuery ("DROP FUNCTION IF EXISTS public.nativepartitioncreatekey (text, integer)");
       Database.ExecuteNonQuery ("DROP FUNCTION IF EXISTS public.nativepartitioncreate (regclass, integer)");
+      Database.ExecuteNonQuery ("DROP VIEW IF EXISTS public.partitionstatus");
       Database.ExecuteNonQuery ("DROP VIEW IF EXISTS public.nativepartitions");
       Database.ExecuteNonQuery ("DROP VIEW IF EXISTS public.nativepartitiontables");
+      Database.ExecuteNonQuery ("DROP TABLE IF EXISTS public.partitionedtable");
+    }
+
+    void AddPartitionedTable ()
+    {
+      Database.ExecuteNonQuery ($"""
+        CREATE TABLE public.partitionedtable (
+          tableschema text NOT NULL DEFAULT 'public',
+          tablename text NOT NULL,
+          keytable text NOT NULL,
+          keycolumn text NOT NULL,
+          datecolumn text,
+          dateduration interval,
+          CONSTRAINT partitionedtable_pkey PRIMARY KEY (tableschema, tablename),
+          CONSTRAINT partitionedtable_keytable CHECK (keytable IN ({string.Join (", ", Array.ConvertAll (KEY_TABLES, k => $"'{k.Table}'"))})),
+          CONSTRAINT partitionedtable_date CHECK ((datecolumn IS NULL) = (dateduration IS NULL)),
+          CONSTRAINT partitionedtable_dateduration CHECK (dateduration > interval '0')
+        )
+        """);
+      Database.ExecuteNonQuery ("""
+        COMMENT ON TABLE public.partitionedtable IS
+        'Partitioning criteria that can''t be deduced from the PostgreSQL catalog, mainly the second level by date. A table that is not here is managed from the catalog. To update when one of these tables is renamed or dropped'
+        """);
+      Database.ExecuteNonQuery ("""
+        COMMENT ON COLUMN public.partitionedtable.datecolumn IS
+        'Column of the second level of partitions, by date (NULL: only one level). The functions nativepartition* do not manage the tables with two levels'
+        """);
+      Database.ExecuteNonQuery ("""
+        COMMENT ON COLUMN public.partitionedtable.dateduration IS
+        'Duration of a partition of the second level'
+        """);
+      // The cncdata tables may be created later: a row without any table has no effect
+      Database.ExecuteNonQuery ("""
+        INSERT INTO public.partitionedtable (tablename, keytable, keycolumn, datecolumn, dateduration)
+        VALUES ('cncdatasample', 'machinemodule', 'machinemoduleid', 'cncdatasamplebegindatetime', '7 days'),
+               ('cncdatasamplearchive', 'machinemodule', 'machinemoduleid', 'cncdatasamplearchivebegindatetime', '3 months'),
+               ('cncdataperiod', 'machinemodule', 'machinemoduleid', 'cncdataperiodbegindatetime', '7 days'),
+               ('cncdataperiodarchive', 'machinemodule', 'machinemoduleid', 'cncdataperiodarchivebegindatetime', '3 months')
+        """);
     }
 
     void AddViews ()
     {
+      var keyTableNames = string.Join (", ", Array.ConvertAll (KEY_TABLES, k => $"'{k.Table}'"));
+      var keyTableValues = string.Join (", ", Array.ConvertAll (KEY_TABLES, k => $"('{k.Table}', '{k.Column}')"));
+
+      // A table of partitionedtable uses its key table, the other ones the foreign key of their partition key
       Database.ExecuteNonQuery ($"""
         CREATE OR REPLACE VIEW public.nativepartitiontables AS
-        SELECT DISTINCT ON (c.oid)
-               c.oid::regclass AS tableid,
+        SELECT c.oid::regclass AS tableid,
                n.nspname::text AS tableschema,
                c.relname::text AS tablename,
                a.attname::text AS keycolumn,
-               kc.relname::text AS keytable,
-               ka.attname::text AS keytablecolumn
+               k.keytable,
+               k.keytablecolumn
           FROM pg_catalog.pg_partitioned_table p
           JOIN pg_catalog.pg_class c ON c.oid = p.partrelid AND NOT c.relispartition
           JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
           JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attnum = p.partattrs[0]
-          JOIN pg_catalog.pg_constraint f ON f.conrelid = c.oid AND f.contype = 'f' AND f.conkey = ARRAY[a.attnum]
-          JOIN pg_catalog.pg_class kc ON kc.oid = f.confrelid
-          JOIN pg_catalog.pg_namespace kn ON kn.oid = kc.relnamespace AND kn.nspname = 'public'
-          JOIN pg_catalog.pg_attribute ka ON ka.attrelid = kc.oid AND ka.attnum = f.confkey[1]
+          LEFT JOIN public.partitionedtable d ON d.tableschema = n.nspname AND d.tablename = c.relname
+          LEFT JOIN LATERAL (
+            SELECT kc.relname::text AS keytable
+              FROM pg_catalog.pg_constraint f
+              JOIN pg_catalog.pg_class kc ON kc.oid = f.confrelid AND kc.relnamespace = 'public'::regnamespace
+             WHERE f.conrelid = c.oid AND f.contype = 'f' AND f.conkey = ARRAY[a.attnum]
+               AND kc.relname IN ({keyTableNames})
+             ORDER BY kc.relname DESC LIMIT 1) f ON true
+          JOIN (VALUES {keyTableValues}) k (keytable, keytablecolumn) ON k.keytable = coalesce (d.keytable, f.keytable)
          WHERE p.partstrat = 'l' AND p.partnatts = 1
-           AND kc.relname IN ({string.Join (", ", Array.ConvertAll (KEY_TABLES, k => $"'{k.Table}'"))})
-           AND c.relname NOT IN ('cncdatasample', 'cncdatasamplearchive', 'cncdataperiod', 'cncdataperiodarchive')
-         ORDER BY c.oid, kc.relname DESC
+           AND d.datecolumn IS NULL
         """);
       Database.ExecuteNonQuery ("""
         COMMENT ON VIEW public.nativepartitiontables IS
-        'Tables natively partitioned by machine, monitored machine, machine module or line (keytable), read from the PostgreSQL catalog'
+        'Tables natively partitioned only by machine, monitored machine, machine module or line (keytable): from partitionedtable if the table is there, else from the PostgreSQL catalog'
         """);
 
       // A value of a bigint column is quoted in the partition bound
@@ -117,6 +167,62 @@ namespace Lemoine.GDBMigration
       Database.ExecuteNonQuery ("""
         COMMENT ON VIEW public.nativepartitions IS
         'Partitions of the tables of nativepartitiontables, with the id of their machine, machine module or line (keyid)'
+        """);
+
+      // The key column of a pg_fkpart partition is the one of its CHECK constraint
+      Database.ExecuteNonQuery ($"""
+        CREATE OR REPLACE VIEW public.partitionstatus AS
+        WITH children AS (
+          SELECT i.inhparent, count (*) AS partitions, min (i.inhrelid::bigint)::oid AS firstpartition
+            FROM pg_catalog.pg_inherits i
+            JOIN pg_catalog.pg_class pc ON pc.oid = i.inhrelid
+           WHERE pc.relispartition OR pc.relnamespace = to_regnamespace ('pgfkpart')
+           GROUP BY i.inhparent
+        )
+        SELECT n.nspname::text AS tableschema,
+               c.relname::text AS tablename,
+               CASE WHEN c.relkind = 'p' THEN 'native'
+                    WHEN ch.partitions IS NOT NULL THEN 'pgfkpart'
+                    ELSE 'unpartitioned' END AS partitioning,
+               array_remove (ARRAY[coalesce (pk.attname, d.keycolumn, f.keycolumn), d.datecolumn], NULL) AS partitionkeys,
+               coalesce (d.keytable, f.keytable) AS keytable,
+               d.dateduration,
+               CASE WHEN d.tablename IS NOT NULL THEN 'partitionedtable' ELSE 'catalog' END AS criteria,
+               coalesce (ch.partitions, 0) AS partitions
+          FROM pg_catalog.pg_class c
+          JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+          LEFT JOIN public.partitionedtable d ON d.tableschema = n.nspname AND d.tablename = c.relname
+          LEFT JOIN children ch ON ch.inhparent = c.oid
+          LEFT JOIN LATERAL (
+            SELECT a.attname::text AS attname
+              FROM pg_catalog.pg_attribute a
+             WHERE a.attrelid = c.oid
+               AND a.attname = coalesce (
+                     (SELECT pa.attname FROM pg_catalog.pg_partitioned_table p
+                        JOIN pg_catalog.pg_attribute pa ON pa.attrelid = p.partrelid AND pa.attnum = p.partattrs[0]
+                       WHERE p.partrelid = c.oid),
+                     (SELECT ca.attname FROM pg_catalog.pg_constraint cc
+                        JOIN pg_catalog.pg_attribute ca ON ca.attrelid = cc.conrelid AND ca.attnum = cc.conkey[1]
+                       WHERE c.relkind = 'r' AND cc.conrelid = ch.firstpartition AND cc.contype = 'c' AND cc.conname LIKE '\_\_%\_check'
+                       LIMIT 1))) pk ON true
+          LEFT JOIN LATERAL (
+            SELECT kc.relname::text AS keytable, a.attname::text AS keycolumn
+              FROM pg_catalog.pg_constraint f
+              JOIN pg_catalog.pg_class kc ON kc.oid = f.confrelid AND kc.relnamespace = 'public'::regnamespace
+              JOIN pg_catalog.pg_attribute a ON a.attrelid = f.conrelid AND a.attnum = f.conkey[1]
+             WHERE f.conrelid = c.oid AND f.contype = 'f' AND cardinality (f.conkey) = 1
+               AND kc.relname IN ({keyTableNames})
+               AND (pk.attname IS NULL OR a.attname = pk.attname)
+             ORDER BY kc.relname DESC, a.attnum LIMIT 1) f ON true
+         WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition
+           AND c.relnamespace IS DISTINCT FROM to_regnamespace ('pgfkpart')
+           AND n.nspname NOT LIKE 'pg\_%'
+           AND NOT (n.nspname = 'public' AND c.relname IN ({keyTableNames}))
+           AND coalesce (d.keytable, f.keytable) IS NOT NULL
+        """);
+      Database.ExecuteNonQuery ("""
+        COMMENT ON VIEW public.partitionstatus IS
+        'Partitioning of each table that is linked to a machine, a monitored machine, a machine module or a line: native, pgfkpart or unpartitioned, with its partition keys (two with a second level by date). criteria: where the key table and the date come from'
         """);
     }
 
@@ -141,7 +247,7 @@ namespace Lemoine.GDBMigration
         BEGIN
           SELECT tablename INTO v_table FROM public.nativepartitiontables WHERE tableid = p_table;
           IF NOT FOUND THEN
-            RAISE EXCEPTION 'nativepartitioncreate: % is not natively partitioned by machine', p_table;
+            RAISE EXCEPTION 'nativepartitioncreate: % is not natively partitioned by machine, or has a second level by date', p_table;
           END IF;
 
           -- One partition creation at a time for a table

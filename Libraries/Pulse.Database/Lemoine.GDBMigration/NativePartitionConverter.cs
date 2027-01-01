@@ -364,6 +364,10 @@ namespace Lemoine.GDBMigration
               RAISE EXCEPTION 'np_convert: % rows of % are not in a partition (SELECT * FROM ONLY %), move or delete them first', v_count, p_table, p_table;
             END IF;
           END IF;
+          IF p_native AND EXISTS (SELECT 1 FROM public.partitionedtable
+                                   WHERE tableschema = 'public' AND tablename = p_table AND (datecolumn IS NOT NULL OR keycolumn <> p_key)) THEN
+            RAISE EXCEPTION 'np_convert: the criteria of % in partitionedtable (another key, or a second level by date) are not supported', p_table;
+          END IF;
           -- Same choice of the key table as in the view nativepartitiontables
           SELECT kc.relname, ka.attname INTO v_keytable, v_keytablecolumn
             FROM pg_catalog.pg_constraint f
@@ -371,7 +375,8 @@ namespace Lemoine.GDBMigration
             JOIN pg_catalog.pg_class kc ON kc.oid = f.confrelid
             JOIN pg_catalog.pg_attribute ka ON ka.attrelid = kc.oid AND ka.attnum = f.confkey[1]
            WHERE f.contype = 'f' AND f.conrelid = v_table AND kc.relname IN ('machine', 'monitoredmachine', 'machinemodule', 'linetable')
-           ORDER BY kc.relname DESC LIMIT 1;
+           ORDER BY (kc.relname = (SELECT d.keytable FROM public.partitionedtable d WHERE d.tableschema = 'public' AND d.tablename = p_table)) DESC NULLS LAST,
+                    kc.relname DESC LIMIT 1;
           IF NOT FOUND THEN
             RAISE EXCEPTION 'np_convert: no foreign key from %.% to its key table', p_table, p_key;
           END IF;

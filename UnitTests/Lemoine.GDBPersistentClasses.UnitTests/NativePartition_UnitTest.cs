@@ -197,6 +197,58 @@ FROM operation WHERE operationname = 'TestNativePartitionUsed'");
       });
     }
 
+    /// <summary>
+    /// The criteria of partitionedtable are used instead of the ones of the catalog:
+    /// another key table, or a second level by date that the functions and the triggers ignore
+    /// </summary>
+    [Test]
+    public void TestPartitionedTable ()
+    {
+      RunInRolledBackTransaction (() => {
+        Assert.That (ScalarString ("SELECT keytable FROM public.nativepartitiontables WHERE tablename = 'testpartitionslot'"), Is.EqualTo ("machine"));
+
+        Execute (@"
+INSERT INTO public.partitionedtable (tablename, keytable, keycolumn, datecolumn, dateduration)
+VALUES ('testpartitionslot', 'monitoredmachine', 'machineid', NULL, NULL),
+       ('testpartitioncycle', 'machine', 'machineid', 'cycledatetime', '7 days')");
+        Assert.Multiple (() => {
+          Assert.That (ScalarString ("SELECT keytable FROM public.nativepartitiontables WHERE tablename = 'testpartitionslot'"), Is.EqualTo ("monitoredmachine"));
+          Assert.That (ScalarLong ("SELECT count (*) FROM public.nativepartitiontables WHERE tablename = 'testpartitioncycle'"), Is.EqualTo (0));
+        });
+
+        var machine = CreateMachine ("TestNativePartitionCriteria");
+        Assert.Multiple (() => {
+          Assert.That (IsPartition ("testpartitionslot", machine.Id), Is.True);
+          Assert.That (ScalarString ($"SELECT to_regclass ('pgfkpart.testpartitioncycle_p{machine.Id}')::text"), Is.Null);
+        });
+      });
+    }
+
+    /// <summary>
+    /// The view partitionstatus returns the partitioning and the partition keys
+    /// </summary>
+    [Test]
+    public void TestPartitionStatus ()
+    {
+      RunInRolledBackTransaction (() => {
+        Execute ("CREATE TABLE public.testpartitionplain (id serial PRIMARY KEY, machineid integer REFERENCES public.machine)");
+        Execute (@"
+INSERT INTO public.partitionedtable (tablename, keytable, keycolumn, datecolumn, dateduration)
+VALUES ('testpartitioncycle', 'machine', 'machineid', 'cycledatetime', '7 days')");
+
+        Assert.Multiple (() => {
+          Assert.That (GetStatus ("testpartitionslot"), Is.EqualTo ("native {machineid} machine catalog"));
+          Assert.That (GetStatus ("testpartitioncycle"), Is.EqualTo ("native {machineid,cycledatetime} machine partitionedtable"));
+          Assert.That (GetStatus ("testpartitionplain"), Is.EqualTo ("unpartitioned {machineid} machine catalog"));
+          Assert.That (GetStatus ("reasonslot"), Is.EqualTo ("native {machineid} machine catalog"));
+          Assert.That (GetStatus ("operationcycle"), Is.EqualTo ("native {machineid} monitoredmachine catalog"));
+        });
+      });
+    }
+
+    static string GetStatus (string table) =>
+      ScalarString ($"SELECT concat_ws (' ', partitioning, partitionkeys, keytable, criteria) FROM public.partitionstatus WHERE tablename = '{table}'");
+
     static void RunInRolledBackTransaction (Action action)
     {
       using (var session = ModelDAOHelper.DAOFactory.OpenSession ())
