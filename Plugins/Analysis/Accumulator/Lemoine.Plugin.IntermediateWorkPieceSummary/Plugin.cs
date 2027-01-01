@@ -101,7 +101,7 @@ CREATE TABLE public.iwpbymachinesummary
       ON UPDATE RESTRICT ON DELETE RESTRICT,
   CONSTRAINT fk_iwpbymachinesummary_intermediateworkpiece FOREIGN KEY (intermediateworkpieceid)
       REFERENCES public.intermediateworkpiece (intermediateworkpieceid) MATCH SIMPLE
-      ON UPDATE CASCADE ON DELETE CASCADE,
+      ON UPDATE CASCADE ON DELETE RESTRICT,
   CONSTRAINT fk_iwpbymachinesummary_line FOREIGN KEY (lineid)
       REFERENCES public.linetable (lineid) MATCH SIMPLE
       ON UPDATE RESTRICT ON DELETE RESTRICT,

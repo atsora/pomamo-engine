@@ -105,7 +105,7 @@ CREATE TABLE public.hourlyoperationsummary
       ON UPDATE RESTRICT ON DELETE RESTRICT,
   CONSTRAINT fk_hourlyoperationsummary_operation FOREIGN KEY (operationid)
       REFERENCES public.operation (operationid) MATCH SIMPLE
-      ON UPDATE CASCADE ON DELETE CASCADE,
+      ON UPDATE CASCADE ON DELETE RESTRICT,
   CONSTRAINT fk_hourlyoperationsummary_line FOREIGN KEY (lineid)
       REFERENCES public.linetable (lineid) MATCH SIMPLE
       ON UPDATE RESTRICT ON DELETE RESTRICT,

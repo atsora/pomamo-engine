@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System;
+using System.Linq;
 using System.Text.RegularExpressions;
 using Lemoine.Core.Log;
 using Migrator.Framework;
@@ -150,6 +151,80 @@ namespace Lemoine.GDBMigration
             END IF;
             RAISE WARNING 'np_convert: % rows of {table} reference a missing row of {referencedTable} with {column}: replaced by {defaultId}', v_count;
           END IF;
+        END
+        $$
+        """);
+      // A table can't be altered while some checks of a deferred constraint are pending
+      m_database.ExecuteNonQuery ("SET CONSTRAINTS ALL IMMEDIATE");
+      m_database.ExecuteNonQuery ("SET CONSTRAINTS ALL DEFERRED");
+    }
+
+    /// <summary>
+    /// Replace the references of a summary table to some missing rows (not enforced by pg_fkpart) by a default row, or reset them,
+    /// then merge the summaries that get the same key because of it, with a warning. To run before ConvertToNative.
+    /// The summaries without any orphan reference are not merged with each other
+    /// </summary>
+    /// <param name="table"></param>
+    /// <param name="idColumn"></param>
+    /// <param name="keyColumns">Key of a summary (a null value is equal to another one), with the columns of references</param>
+    /// <param name="references">Referenced table, column (same name in both tables), id of the default row (null: reset the reference)</param>
+    /// <param name="values">Other columns, with the aggregate that merges them</param>
+    public void MergeOrphanReferences (string table, string idColumn, string[] keyColumns,
+      (string Table, string Column, int? DefaultId)[] references, (string Column, string Expression)[] values)
+    {
+      CheckIdentifiers (table, idColumn);
+      CheckIdentifiers (keyColumns);
+      CheckIdentifiers (values.Select (v => v.Column).ToArray ());
+
+      // The unique constraints that could be temporarily violated are deferred
+      m_database.ExecuteNonQuery ("DROP TABLE IF EXISTS pg_temp.np_orphan");
+      m_database.ExecuteNonQuery ("CREATE TEMP TABLE np_orphan (id bigint NOT NULL) ON COMMIT DROP");
+      foreach (var reference in references) {
+        CheckIdentifiers (reference.Table, reference.Column);
+        var defaultId = reference.DefaultId.HasValue ? reference.DefaultId.Value.ToString () : "NULL";
+        m_database.ExecuteNonQuery ($"""
+          DO $$
+          DECLARE
+            v_count bigint;
+          BEGIN
+            WITH u AS (
+              UPDATE public.{table} t SET {reference.Column} = {defaultId}
+               WHERE t.{reference.Column} IS NOT NULL
+                 AND NOT EXISTS (SELECT 1 FROM public.{reference.Table} f WHERE f.{reference.Column} = t.{reference.Column})
+              RETURNING t.{idColumn})
+            INSERT INTO pg_temp.np_orphan SELECT {idColumn} FROM u;
+            GET DIAGNOSTICS v_count = ROW_COUNT;
+            IF v_count > 0 THEN
+              RAISE WARNING 'np_convert: % rows of {table} reference a missing row of {reference.Table}: replaced by {defaultId}', v_count;
+            END IF;
+          END
+          $$
+          """);
+      }
+
+      var keys = string.Join (", ", keyColumns);
+      var aggregates = string.Join (", ", values.Select (v => $"{v.Expression} AS {v.Column}"));
+      var assignments = string.Join (", ", values.Select (v => $"{v.Column} = m.{v.Column}"));
+      m_database.ExecuteNonQuery ($"""
+        DO $$
+        DECLARE
+          v_count bigint;
+        BEGIN
+          IF EXISTS (SELECT 1 FROM pg_temp.np_orphan) THEN
+            CREATE TEMP TABLE np_merge ON COMMIT DROP AS
+            SELECT min ({idColumn}) AS keptid, array_agg ({idColumn}) AS ids, {aggregates}
+              FROM public.{table}
+             GROUP BY {keys}
+            HAVING count (*) > 1 AND bool_or ({idColumn} IN (SELECT id FROM pg_temp.np_orphan));
+            DELETE FROM public.{table} t USING pg_temp.np_merge m WHERE t.{idColumn} = ANY (m.ids) AND t.{idColumn} <> m.keptid;
+            GET DIAGNOSTICS v_count = ROW_COUNT;
+            UPDATE public.{table} t SET {assignments} FROM pg_temp.np_merge m WHERE t.{idColumn} = m.keptid;
+            DROP TABLE pg_temp.np_merge;
+            IF v_count > 0 THEN
+              RAISE WARNING 'np_convert: % rows of {table} are merged with another one that has now the same key', v_count;
+            END IF;
+          END IF;
+          DROP TABLE pg_temp.np_orphan;
         END
         $$
         """);

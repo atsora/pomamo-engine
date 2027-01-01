@@ -230,6 +230,36 @@ SET CONSTRAINTS ALL IMMEDIATE"));
     }
 
     /// <summary>
+    /// The summaries are in the partitions of their machine, with a single summary by key,
+    /// and a reason that is only used by a summary can't be deleted
+    /// </summary>
+    [Test]
+    public void TestReasonSummary ()
+    {
+      RunInRolledBackTransaction (() => {
+        var machine = CreateMachine ("TestNativePartitionSummary");
+        Execute ("INSERT INTO reason (reasonname, reasongroupid) SELECT 'TestNativePartition', min (reasongroupid) FROM reasongroup");
+        var insertRequest = $@"
+INSERT INTO reasonsummary (machineid, reasonsummaryday, machineobservationstateid, reasonid, shiftid, reasonsummarytime)
+SELECT {machine.Id}, '2091-05-07', 2, reasonid, (SELECT min (shiftid) FROM shift), 10 FROM reason WHERE reasonname = 'TestNativePartition'";
+        Execute (insertRequest);
+        Assert.That (ScalarLong ($"SELECT count (*) FROM pgfkpart.reasonsummary_p{machine.Id}"), Is.EqualTo (1));
+
+        Execute ("SAVEPOINT s");
+        var ex = Assert.Catch (() => Execute ("DELETE FROM reason WHERE reasonname = 'TestNativePartition'"));
+        Assert.That (ex.ToString (), Does.Contain ("fk_reasonsummary_reason"));
+        Execute ("ROLLBACK TO SAVEPOINT s");
+
+        ex = Assert.Catch (() => Execute ($"{insertRequest}; SET CONSTRAINTS ALL IMMEDIATE"));
+        Assert.That (ex.ToString (), Does.Contain ("23505")); // unique_violation
+        Execute ("ROLLBACK TO SAVEPOINT s");
+
+        Execute ($"DELETE FROM machine WHERE machineid = {machine.Id}");
+        Assert.That (IsPartition ("reasonsummary", machine.Id), Is.False);
+      });
+    }
+
+    /// <summary>
     /// A table that is not natively partitioned is refused
     /// </summary>
     [Test]

@@ -1203,7 +1203,61 @@ where table_schema='public' and table_name='{tableName}'");
     }
 
     /// <summary>
-    /// Partition a table
+    /// Are the functions of the native partitioning (migration 2007) available ?
+    /// </summary>
+    bool IsNativePartitioningAvailable ()
+    {
+      var count = Database.ExecuteScalar ("""
+        SELECT count(*) FROM pg_catalog.pg_proc WHERE oid = to_regprocedure ('public.nativepartitioncreate (regclass, integer)')
+        """);
+      return 0 < Convert.ToInt64 (count);
+    }
+
+    /// <summary>
+    /// Partition natively a table of the public schema, with a single id column as primary key
+    /// </summary>
+    void PartitionTableNatively (string tableName, string partitioningTableName)
+    {
+      CheckSqlIdentifier (tableName);
+      CheckSqlIdentifier (partitioningTableName);
+      var keyColumn = Database.ExecuteScalar ($"""
+        SELECT a.attname::text FROM pg_catalog.pg_constraint f
+          JOIN pg_catalog.pg_attribute a ON a.attrelid = f.conrelid AND f.conkey = ARRAY[a.attnum]
+         WHERE f.contype = 'f' AND f.conrelid = 'public.{tableName}'::regclass AND f.confrelid = 'public.{partitioningTableName}'::regclass
+         ORDER BY a.attnum LIMIT 1
+        """) as string;
+      var idColumn = Database.ExecuteScalar ($"""
+        SELECT a.attname::text FROM pg_catalog.pg_constraint p
+          JOIN pg_catalog.pg_attribute a ON a.attrelid = p.conrelid AND p.conkey = ARRAY[a.attnum]
+         WHERE p.contype = 'p' AND p.conrelid = 'public.{tableName}'::regclass
+        """) as string;
+      if (keyColumn is null || idColumn is null) {
+        log.Error ($"PartitionTableNatively: no foreign key to {partitioningTableName} or no single primary key in {tableName}");
+        throw new InvalidOperationException ($"Table {tableName} can't be partitioned by {partitioningTableName}");
+      }
+
+      // The conversion requires a transaction. A migration already has one, a plugin has not.
+      // Not with the methods of Database: Commit and Rollback close the connection, and the plugin could not use it any more
+      var ownTransaction = m_migration is null;
+      if (ownTransaction) {
+        Database.ExecuteNonQuery ("BEGIN");
+      }
+      try {
+        new NativePartitionConverter (Database).ConvertToNative (tableName, keyColumn, idColumn);
+        if (ownTransaction) {
+          Database.ExecuteNonQuery ("COMMIT");
+        }
+      }
+      catch (Exception) {
+        if (ownTransaction) {
+          Database.ExecuteNonQuery ("ROLLBACK");
+        }
+        throw;
+      }
+    }
+
+    /// <summary>
+    /// Partition a table, natively if the migration 2007 was run and if it is in the public schema, else with pgfkpart
     /// </summary>
     /// <param name="schemaName"></param>
     /// <param name="tableName"></param>
@@ -1214,6 +1268,10 @@ where table_schema='public' and table_name='{tableName}'");
       try {
         if (IsNativelyPartitioned (schemaName, tableName)) {
           log.Info ($"PartitionTable: {schemaName}.{tableName} is already natively partitioned");
+          return true;
+        }
+        if ("public".Equals (schemaName) && IsNativePartitioningAvailable ()) {
+          PartitionTableNatively (tableName, partitioningTableName);
           return true;
         }
 
