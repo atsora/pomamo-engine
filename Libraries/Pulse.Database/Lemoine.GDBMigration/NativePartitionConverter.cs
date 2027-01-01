@@ -21,7 +21,7 @@ namespace Lemoine.GDBMigration
   /// <item>The data of a table without any partition is copied</item>
   /// <item>pg_fkpart does not enforce the foreign keys to the tables that are not partitioned: they are restored.
   /// An orphan reference is reset, or its row is deleted if the column is not nullable, with a warning</item>
-  /// <item>The partition key is added to the primary key and to the unique constraints</item>
+  /// <item>The partition key is added to the primary key and to the unique constraints, if it is not in them yet</item>
   /// <item>The views (at any level, also the ones of a customer), the functions on the row type, the rules, the triggers,
   /// the privileges and the comments are kept</item>
   /// <item>The foreign keys that reference the table are dropped: the caller adds the composite ones with AddForeignKey</item>
@@ -377,10 +377,15 @@ namespace Lemoine.GDBMigration
         $$
         DECLARE
           r record;
+          v_check text := current_setting ('check_function_bodies');
         BEGIN
+          -- The body of a function may use another function on the row type, for example cncalarmcolor and cncalarmseverityid:
+          -- this dependency is not in the catalog, the order may be wrong
+          PERFORM set_config ('check_function_bodies', 'off', TRUE);
           FOR r IN SELECT request FROM pg_temp.np_restore ORDER BY id LOOP
             EXECUTE r.request;
           END LOOP;
+          PERFORM set_config ('check_function_bodies', v_check, TRUE);
           DELETE FROM pg_temp.np_restore;
         END
         $$
@@ -597,7 +602,7 @@ namespace Lemoine.GDBMigration
 
           -- 7. Indexes and constraints: the existing indexes of the partitions are re-used
           EXECUTE format ('ALTER TABLE %s ADD CONSTRAINT %I PRIMARY KEY (%s)', v_table, v_pkey,
-                          CASE WHEN p_native THEN format ('%I, %I', p_id, p_key) ELSE quote_ident (p_id) END);
+                          CASE WHEN p_native AND p_id <> p_key THEN format ('%I, %I', p_id, p_key) ELSE quote_ident (p_id) END);
           FOR r IN SELECT * FROM pg_temp.np_index ORDER BY name LOOP
             IF r.contype IS NULL THEN
               EXECUTE r.def;

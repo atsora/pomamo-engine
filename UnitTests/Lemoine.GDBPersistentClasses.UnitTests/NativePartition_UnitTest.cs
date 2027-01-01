@@ -260,6 +260,42 @@ SELECT {machine.Id}, '2091-05-07', 2, reasonid, (SELECT min (shiftid) FROM shift
     }
 
     /// <summary>
+    /// The tables by machine module are in the partitions of their machine module,
+    /// the events by machine module are in eventall, and a field that is used by a CNC value can't be deleted
+    /// </summary>
+    [Test]
+    public void TestMachineModule ()
+    {
+      RunInRolledBackTransaction (() => {
+        var machine = CreateMachine ("TestNativePartitionModule");
+        Execute ($"INSERT INTO machinemodule (machineid, machinemodulename) VALUES ({machine.Id}, 'TestNativePartitionModule')");
+        var id = ScalarLong ($"SELECT machinemoduleid FROM machinemodule WHERE machineid = {machine.Id}");
+        // The id column of machinemoduleanalysisstatus is the partition key
+        Execute ($"INSERT INTO machinemoduleanalysisstatus (machinemoduleid) VALUES ({id})");
+        Execute ($@"
+INSERT INTO cncvalue (machinemoduleid, fieldid, cncvaluebegindatetime, cncvalueenddatetime)
+SELECT {id}, min (fieldid), '2091-05-07', '2091-05-08' FROM field");
+        Execute ($@"
+INSERT INTO eventmachinemodulegeneric (eventlevelid, eventdatetime, eventtype, eventdata, machineid, machinemoduleid)
+SELECT min (eventlevelid), '2091-05-07', 'TestNativePartition', '[]', {machine.Id}, {id} FROM eventlevel");
+        Assert.Multiple (() => {
+          Assert.That (ScalarLong ($"SELECT count (*) FROM pgfkpart.machinemoduleanalysisstatus_p{id}"), Is.EqualTo (1));
+          Assert.That (ScalarLong ($"SELECT count (*) FROM pgfkpart.cncvalue_p{id}"), Is.EqualTo (1));
+          Assert.That (ScalarString ("SELECT eventtable::text FROM eventall WHERE eventtype = 'TestNativePartition'"),
+            Is.EqualTo ("eventmachinemodulegeneric"));
+        });
+
+        Execute ("SAVEPOINT s");
+        var ex = Assert.Catch (() => Execute ("DELETE FROM field WHERE fieldid = (SELECT min (fieldid) FROM field)"));
+        Assert.That (ex.ToString (), Does.Contain ("fk_cncvalue_field"));
+        Execute ("ROLLBACK TO SAVEPOINT s");
+
+        Execute ($"DELETE FROM machine WHERE machineid = {machine.Id}");
+        Assert.That (IsPartition ("cncvalue", id), Is.False);
+      });
+    }
+
+    /// <summary>
     /// A table that is not natively partitioned is refused
     /// </summary>
     [Test]
