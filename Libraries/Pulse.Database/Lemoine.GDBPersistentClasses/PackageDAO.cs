@@ -4,6 +4,7 @@
 
 using System;
 using System.Diagnostics;
+using System.Threading.Tasks;
 using Lemoine.Database.Persistent;
 using Lemoine.Model;
 using Lemoine.ModelDAO;
@@ -31,6 +32,21 @@ namespace Lemoine.GDBPersistentClasses
         .CreateCriteria<IPackage>()
         .Add(Restrictions.Eq("IdentifyingName", identifyingName))
         .UniqueResult<IPackage>();
+    }
+
+    /// <summary>
+    /// Find a package with its identifying name (asynchronous version)
+    /// </summary>
+    /// <param name="identifyingName">not null and not empty</param>
+    /// <returns>null if there is no such package</returns>
+    public async Task<IPackage> FindByIdentifyingNameAsync (string identifyingName)
+    {
+      Debug.Assert (!string.IsNullOrEmpty (identifyingName), "name cannot be null or empty");
+
+      return await NHibernateHelper.GetCurrentSession ()
+        .CreateCriteria<IPackage> ()
+        .Add (Restrictions.Eq ("IdentifyingName", identifyingName))
+        .UniqueResultAsync<IPackage> ();
     }
   }
 }

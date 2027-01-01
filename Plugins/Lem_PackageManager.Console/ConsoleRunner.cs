@@ -5,6 +5,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -59,6 +60,10 @@ namespace Lem_PackageManager.Console
           await DeactivateAsync (m_options.DeactivatePackage);
         }
 
+        if (!string.IsNullOrEmpty (m_options.ExportPackage)) {
+          await ExportAsync (m_options.ExportPackage, m_options.OutputPath, cancellationToken);
+        }
+
         if (m_options.Check) {
           if (log.IsDebugEnabled) {
             log.Debug ($"RunConsoleAsync: check the configs");
@@ -88,6 +93,28 @@ namespace Lem_PackageManager.Console
         log.Error ($"Install: error while install {jsonPath}", ex);
         string message = $"Error: the json installation file {jsonPath} could not be installed";
         System.Console.Out.WriteLine (message);
+      }
+    }
+
+    async Task ExportAsync (string packageIdentifier, string outputPath, CancellationToken cancellationToken)
+    {
+      try {
+        var toFile = !string.IsNullOrEmpty (outputPath);
+        // The encoding of a redirected output depends on the shell: write only ASCII characters there
+        var json = await Lemoine.Extensions.Package.PackageExport
+          .ExportAsync (packageIdentifier, asciiOnly: !toFile && System.Console.IsOutputRedirected);
+        if (toFile) {
+          await File.WriteAllTextAsync (outputPath, json + Environment.NewLine, cancellationToken);
+          System.Console.Out.WriteLine ($"The package {packageIdentifier} was exported to {Path.GetFullPath (outputPath)}");
+        }
+        else {
+          System.Console.Out.WriteLine (json);
+        }
+      }
+      catch (Exception ex) {
+        log.Error ($"ExportAsync: error while exporting package {packageIdentifier} to {outputPath}", ex);
+        System.Console.Error.WriteLine ($"Error: the package {packageIdentifier} could not be exported: {ex.Message}");
+        Environment.ExitCode = 1;
       }
     }
 

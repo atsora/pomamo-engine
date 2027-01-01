@@ -127,12 +127,12 @@ namespace Lemoine.Extensions.Package
               if (null == association) {
                 association = ModelDAOHelper.ModelFactory
                   .CreatePackagePluginAssociation (package, plugin, pluginInstance.Name);
-                association.Parameters = JsonConvert.SerializeObject (pluginInstance.Parameters, s_jsonSettings);
+                SetConfiguration (association, pluginInstance);
                 ModelDAOHelper.DAOFactory.PackagePluginAssociationDAO.MakePersistent (association);
               }
               else if (!association.Custom || overwriteParameters) {
                 log.Warn ($"InstallJson: {package}/{plugin}/{pluginInstance.Name} has already a configuration => overwrite it, custom={association.Custom}");
-                association.Parameters = JsonConvert.SerializeObject (pluginInstance.Parameters, s_jsonSettings);
+                SetConfiguration (association, pluginInstance);
                 ModelDAOHelper.DAOFactory.PackagePluginAssociationDAO.MakePersistent (association);
               }
               else { // !ovewriteParameters
@@ -239,12 +239,12 @@ namespace Lemoine.Extensions.Package
               if (null == association) {
                 association = ModelDAOHelper.ModelFactory
                   .CreatePackagePluginAssociation (package, plugin, pluginInstance.Name);
-                association.Parameters = JsonConvert.SerializeObject (pluginInstance.Parameters, s_jsonSettings);
+                SetConfiguration (association, pluginInstance);
                 ModelDAOHelper.DAOFactory.PackagePluginAssociationDAO.MakePersistent (association);
               }
               else if (!association.Custom || overwriteParameters) {
                 log.Warn ($"InstallJson: {package}/{plugin}/{pluginInstance.Name} has already a configuration => overwrite it, custom={association.Custom}");
-                association.Parameters = JsonConvert.SerializeObject (pluginInstance.Parameters, s_jsonSettings);
+                SetConfiguration (association, pluginInstance);
                 ModelDAOHelper.DAOFactory.PackagePluginAssociationDAO.MakePersistent (association);
               }
               else { // !ovewriteParameters
@@ -281,6 +281,14 @@ namespace Lemoine.Extensions.Package
         catch (Exception ex) {
           log.Error ($"NotifyConfigUpdate: configupdate in database failed", ex);
         }
+      }
+    }
+
+    static void SetConfiguration (IPackagePluginAssociation association, PluginInstance pluginInstance)
+    {
+      association.Parameters = JsonConvert.SerializeObject (pluginInstance.Parameters, s_jsonSettings);
+      if (pluginInstance.Active.HasValue) {
+        association.Active = pluginInstance.Active.Value;
       }
     }
 

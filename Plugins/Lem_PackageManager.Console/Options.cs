@@ -31,6 +31,12 @@ namespace Lem_PackageManager.Console
     [Option ('d', "deactivate", HelpText = "De-activate a package. Specify the package identifier")]
     public string DeactivatePackage { get; set; } = "";
 
+    [Option ('e', "export", HelpText = "Export the current configuration of a package in the database, with all its plugins, in JSON. Specify the package identifier. The JSON is written to the standard output, or to the file of --output")]
+    public string ExportPackage { get; set; } = "";
+
+    [Option ('o', "output", HelpText = "Path of the JSON file that is written by --export. It is overwritten if it exists")]
+    public string OutputPath { get; set; } = "";
+
     [Option ('c', "check", HelpText = "Install/Update/Check the configurations of the active packages")]
     public bool Check { get; set; } = false;
 

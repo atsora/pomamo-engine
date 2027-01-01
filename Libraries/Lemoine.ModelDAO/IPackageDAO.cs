@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System;
+using System.Threading.Tasks;
 using Lemoine.Model;
 
 namespace Lemoine.ModelDAO
@@ -18,5 +19,12 @@ namespace Lemoine.ModelDAO
     /// <param name="identifyingName"></param>
     /// <returns></returns>
     IPackage FindByIdentifyingName(string identifyingName);
+
+    /// <summary>
+    /// Find a package with its identifying name (asynchronous version)
+    /// </summary>
+    /// <param name="identifyingName">not null and not empty</param>
+    /// <returns>null if there is no such package</returns>
+    Task<IPackage> FindByIdentifyingNameAsync (string identifyingName);
   }
 }

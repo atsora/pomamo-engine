@@ -21,6 +21,13 @@ namespace Lemoine.Extensions.Package
     public string Name { get; set; }
 
     /// <summary>
+    /// Is the configuration active?
+    ///
+    /// Nullable: if not set, a new configuration is active and the status of an existing one is not changed
+    /// </summary>
+    public bool? Active { get; set; }
+
+    /// <summary>
     /// Configuration
     /// </summary>
     public object Parameters { get; set; }
