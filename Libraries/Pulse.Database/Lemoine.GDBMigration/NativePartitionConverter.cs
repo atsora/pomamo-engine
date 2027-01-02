@@ -24,7 +24,7 @@ namespace Lemoine.GDBMigration
   /// <item>The partition key is added to the primary key and to the unique constraints, if it is not in them yet</item>
   /// <item>The views (at any level, also the ones of a customer), the functions on the row type, the rules, the triggers,
   /// the privileges and the comments are kept</item>
-  /// <item>The foreign keys that reference the table are dropped: the caller adds the composite ones with AddForeignKey</item>
+  /// <item>The foreign keys that reference the table are dropped: the caller adds the composite ones with AddForeignKey or AddPartitionForeignKey</item>
   ///
   /// Everything is made by temporary functions, in the transaction of the migration
   ///
@@ -122,6 +122,81 @@ namespace Lemoine.GDBMigration
         ALTER TABLE public.{table} ADD CONSTRAINT {constraint}
           FOREIGN KEY ({column}, {keyColumn}) REFERENCES public.{referencedTable} ({referencedColumn}, {referencedKeyColumn})
           ON UPDATE CASCADE ON DELETE {onDelete}
+        """);
+    }
+
+    /// <summary>
+    /// Add a foreign key between the partitions of a same machine (or machine module, line) of two natively partitioned tables,
+    /// for the existing partitions and for the future ones (see partitionforeignkey in the migration 2007).
+    ///
+    /// Prefer it to AddForeignKey when many tables reference the same one: the creation of a machine does not lock the partitions
+    /// of the other machines, and the deletion of a row does not depend on the number of machines.
+    ///
+    /// The rows with an orphan reference, or a reference to another machine, are deleted if onDelete is CASCADE, else the reference is reset, with a warning
+    /// </summary>
+    /// <param name="table"></param>
+    /// <param name="constraint"></param>
+    /// <param name="column"></param>
+    /// <param name="referencedTable"></param>
+    /// <param name="referencedColumn"></param>
+    /// <param name="onDelete">CASCADE, RESTRICT or SET NULL (of column only)</param>
+    public void AddPartitionForeignKey (string table, string constraint, string column, string referencedTable, string referencedColumn, string onDelete)
+    {
+      CheckIdentifiers (table, constraint, column, referencedTable, referencedColumn);
+      var reset = !onDelete.Equals ("CASCADE", StringComparison.Ordinal);
+      var (action, result) = reset
+        ? ($"UPDATE %1$s s SET {column} = NULL", "reference reset")
+        : ("DELETE FROM %1$s s", "rows deleted");
+      m_database.ExecuteNonQuery ($"""
+        DO $$
+        DECLARE
+          v_key text;
+          v_referencedkey text;
+          v_count bigint;
+        BEGIN
+          SELECT keycolumn INTO STRICT v_key FROM public.nativepartitiontables WHERE tableid = 'public.{table}'::regclass;
+          SELECT keycolumn INTO STRICT v_referencedkey FROM public.nativepartitiontables WHERE tableid = 'public.{referencedTable}'::regclass;
+          EXECUTE format ('{action} WHERE s.{column} IS NOT NULL AND NOT EXISTS (SELECT 1 FROM %2$s t WHERE t.{referencedColumn} = s.{column} AND t.%3$I = s.%4$I)',
+                          'public.{table}', 'public.{referencedTable}', v_referencedkey, v_key);
+          GET DIAGNOSTICS v_count = ROW_COUNT;
+          IF v_count > 0 THEN
+            RAISE WARNING 'np_convert: % rows of {table} reference a missing row of {referencedTable} with {column}: {result}', v_count;
+          END IF;
+        END
+        $$
+        """);
+      // A table can't be altered while some checks of a deferred constraint are pending
+      m_database.ExecuteNonQuery ("SET CONSTRAINTS ALL IMMEDIATE");
+      m_database.ExecuteNonQuery ("SET CONSTRAINTS ALL DEFERRED");
+
+      m_database.ExecuteNonQuery ($"""
+        INSERT INTO public.partitionforeignkey (tablename, constraintname, columnname, referencedtable, referencedcolumn, ondelete)
+        VALUES ('{table}', '{constraint}', '{column}', '{referencedTable}', '{referencedColumn}', '{onDelete}')
+        """);
+      m_database.ExecuteNonQuery ($"""
+        SELECT sum (public.nativepartitionforeignkeys (tableid, keyid)) FROM public.nativepartitions WHERE tableid = 'public.{table}'::regclass
+        """);
+    }
+
+    /// <summary>
+    /// Drop a foreign key that was added by AddPartitionForeignKey
+    /// </summary>
+    /// <param name="table"></param>
+    /// <param name="constraint"></param>
+    public void DropPartitionForeignKey (string table, string constraint)
+    {
+      CheckIdentifiers (table, constraint);
+      m_database.ExecuteNonQuery ($"""
+        DO $$
+        DECLARE
+          v_partition regclass;
+        BEGIN
+          FOR v_partition IN SELECT partitionid FROM public.nativepartitions WHERE tableid = 'public.{table}'::regclass ORDER BY keyid LOOP
+            EXECUTE format ('ALTER TABLE %s DROP CONSTRAINT IF EXISTS {constraint}', v_partition);
+          END LOOP;
+          DELETE FROM public.partitionforeignkey WHERE tableschema = 'public' AND tablename = '{table}' AND constraintname = '{constraint}';
+        END
+        $$
         """);
     }
 

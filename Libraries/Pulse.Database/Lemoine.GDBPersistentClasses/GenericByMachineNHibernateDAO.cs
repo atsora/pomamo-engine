@@ -110,16 +110,27 @@ namespace Lemoine.GDBPersistentClasses
       if (log.IsDebugEnabled) {
         log.Debug ($"FindById: run a request to get the entity id={id} type={typeof (T)}");
       }
-      var entity = NHibernateHelper.GetCurrentSession ()
-        .CreateCriteria<T> ()
-        .Add (Restrictions.Eq ("Id", id))
-        .Add (GetMachineCriterion (machineId))
-        .UniqueResult<I> ();
+      var entity = FindByCriterion (id, GetMachineCriterion (machineId));
+      if (entity is null) {
+        var fallbackCriterion = GetFallbackMachineCriterion (machineId);
+        if (fallbackCriterion is not null) {
+          // The row may satisfy the first criterion meanwhile, because of another transaction
+          entity = FindByCriterion (id, fallbackCriterion)
+            ?? FindByCriterion (id, GetMachineCriterion (machineId));
+        }
+      }
       if (log.IsDebugEnabled) {
         log.Debug ($"FindById: the entity id={id} type={typeof (T)} was queried");
       }
       return entity;
     }
+
+    static I FindByCriterion (ID id, ICriterion machineCriterion) =>
+      NHibernateHelper.GetCurrentSession ()
+        .CreateCriteria<T> ()
+        .Add (Restrictions.Eq ("Id", id))
+        .Add (machineCriterion)
+        .UniqueResult<I> ();
 
     /// <summary>
     /// Get a criterion on the machine
@@ -142,6 +153,15 @@ namespace Lemoine.GDBPersistentClasses
         return conjunction;
       }
     }
+
+    /// <summary>
+    /// Get a second criterion on the machine, to use if GetMachineCriterion returns no row
+    ///
+    /// Two requests, each one on the partition of the machine, are better than a single one with a disjunction that reads all the partitions
+    /// </summary>
+    /// <param name="machineId"></param>
+    /// <returns>null (default) if there is none</returns>
+    protected internal virtual ICriterion GetFallbackMachineCriterion (int machineId) => null;
 
     /// <summary>
     /// Get a criterion on the machine

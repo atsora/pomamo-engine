@@ -338,6 +338,59 @@ SELECT min (eventlevelid), '2091-05-07', 'TestNativePartition', '[]', {machine1.
     }
 
     /// <summary>
+    /// The foreign keys between the partitions of the machine modifications are created with a new machine,
+    /// and the modifications are deleted with their details
+    /// </summary>
+    [Test]
+    public void TestMachineModification ()
+    {
+      RunInRolledBackTransaction (() => {
+        var machine = CreateMachine ("TestNativePartitionModification");
+        var other = CreateMachine ("TestNativePartitionModificationOther");
+
+        // Same foreign keys for all the machines, and only between the partitions of a same machine
+        foreach (var id in new int[] { machine.Id, other.Id }) {
+          Assert.That (ScalarLong ($@"
+SELECT count (*) FROM public.partitionforeignkey f
+  JOIN pg_catalog.pg_constraint c ON c.conname = f.constraintname
+ WHERE c.conrelid = to_regclass ('pgfkpart.' || f.tablename || '_p{id}')
+   AND c.confrelid = to_regclass ('pgfkpart.' || f.referencedtable || '_p{id}')"),
+            Is.EqualTo (ScalarLong ("SELECT count (*) FROM public.partitionforeignkey")).And.GreaterThan (0));
+        }
+
+        var modificationId = InsertLinkOperation (machine.Id);
+        var subModificationId = InsertLinkOperation (machine.Id);
+        var otherModificationId = InsertLinkOperation (other.Id);
+        Execute ($"UPDATE machinemodification SET parentmachinemodificationid = {modificationId} WHERE modificationid = {subModificationId}");
+
+        // A modification of another machine can't be the parent
+        Execute ("SAVEPOINT parentmachine");
+        Assert.Catch (() => Execute ($"UPDATE machinemodification SET parentmachinemodificationid = {modificationId} WHERE modificationid = {otherModificationId}"));
+        Execute ("ROLLBACK TO SAVEPOINT parentmachine");
+
+        // The details and the status are deleted with the modification, the sub-modification is kept
+        Execute ($"DELETE FROM machinemodification WHERE modificationid = {modificationId} AND machinemodificationmachineid = {machine.Id}");
+        Assert.Multiple (() => {
+          Assert.That (ScalarLong ($"SELECT count (*) FROM linkoperation WHERE modificationid = {modificationId}"), Is.EqualTo (0));
+          Assert.That (ScalarLong ($"SELECT count (*) FROM machinemodificationstatus WHERE modificationid = {modificationId}"), Is.EqualTo (0));
+          Assert.That (ScalarLong ($"SELECT count (*) FROM machinemodification WHERE modificationid = {subModificationId} AND parentmachinemodificationid IS NULL"), Is.EqualTo (1));
+        });
+
+        // The modification is deleted with its details
+        Execute ($"DELETE FROM linkoperation WHERE modificationid = {subModificationId} AND machineid = {machine.Id}");
+        Assert.That (ScalarLong ($"SELECT count (*) FROM machinemodification WHERE modificationid = {subModificationId}"), Is.EqualTo (0));
+
+        InsertLinkOperation (machine.Id);
+        Execute ($"DELETE FROM machine WHERE machineid = {machine.Id}");
+        Assert.Multiple (() => {
+          Assert.That (IsPartition ("machinemodification", machine.Id), Is.False);
+          Assert.That (IsPartition ("linkoperation", machine.Id), Is.False);
+          Assert.That (ScalarLong ($"SELECT count (*) FROM machinemodification WHERE modificationid = {otherModificationId}"), Is.EqualTo (1));
+        });
+      });
+    }
+
+    /// <summary>
     /// A table that is not natively partitioned is refused
     /// </summary>
     [Test]
@@ -438,6 +491,15 @@ CREATE TABLE public.testpartitioncycle (
       daoFactory.MonitoredMachineDAO.MakePersistent (machine);
       daoFactory.FlushData ();
       return machine;
+    }
+
+    static long InsertLinkOperation (int machineId)
+    {
+      var id = ScalarLong ("SELECT nextval ('modification_modificationid_seq')");
+      Execute ($"INSERT INTO machinemodification (modificationid, modificationreferencedtable, machinemodificationmachineid) VALUES ({id}, 'LinkOperation', {machineId})");
+      Execute ($"INSERT INTO linkoperation (modificationid, machineid, linkoperationbegindatetime, linkoperationdirection) VALUES ({id}, {machineId}, '2091-05-07', 1)");
+      Execute ($"INSERT INTO machinemodificationstatus (modificationid, machinemodificationstatusmachineid) VALUES ({id}, {machineId})");
+      return id;
     }
 
     static bool IsPartition (string table, long machineId) =>

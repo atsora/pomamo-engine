@@ -42,16 +42,16 @@ namespace Lemoine.GDBPersistentClasses
     {
       Debug.Assert (null != machine);
 
-      return NHibernateHelper.GetCurrentSession ()
-        .CreateCriteria<MachineStateTemplateAssociation> ()
-        .Add (GetMachineCriterion (machine.Id))
-        .Add (Restrictions.IsNull ("ParentGlobal"))
-        .Add (Restrictions.IsNull ("ParentMachine"))
-        .Add (Restrictions.Lt ("Begin", (LowerBound<DateTime>)end))
-        .Add (Restrictions.Or (
-          Restrictions.IsNull ("End"),
-          Restrictions.Gt ("End", (UpperBound<DateTime>)start)))
-        .List<IMachineStateTemplateAssociation> ();
+      return MachineModificationDAO.ListWithOptionalStatus<IMachineStateTemplateAssociation> (machine.Id,
+        () => NHibernateHelper.GetCurrentSession ()
+          .CreateCriteria<MachineStateTemplateAssociation> ()
+          .Add (Restrictions.Eq ("Machine.Id", machine.Id))
+          .Add (Restrictions.IsNull ("ParentGlobal"))
+          .Add (Restrictions.IsNull ("ParentMachine"))
+          .Add (Restrictions.Lt ("Begin", (LowerBound<DateTime>)end))
+          .Add (Restrictions.Or (
+            Restrictions.IsNull ("End"),
+            Restrictions.Gt ("End", (UpperBound<DateTime>)start))));
     }
 
     /// <summary>
@@ -66,24 +66,28 @@ namespace Lemoine.GDBPersistentClasses
       Debug.Assert (null != machine);
       Debug.Assert (!range.IsEmpty ());
 
-      var criteria = NHibernateHelper.GetCurrentSession ()
-        .CreateCriteria<MachineStateTemplateAssociation> ()
-        .Add (GetMachineCriterion (machine.Id))
-        .Add (Restrictions.Gt ("Id", id))
-        .Add (Restrictions.IsNull ("ParentGlobal"))
-        .Add (Restrictions.IsNull ("ParentMachine"));
-      if (range.Upper.HasValue) {
-        criteria = criteria
-          .Add (Restrictions.Lt ("Begin", (LowerBound<DateTime>)range.Upper.Value));
+      return MachineModificationDAO.ListWithOptionalStatus<IMachineStateTemplateAssociation> (machine.Id, CreateCriteria);
+
+      ICriteria CreateCriteria ()
+      {
+        var criteria = NHibernateHelper.GetCurrentSession ()
+          .CreateCriteria<MachineStateTemplateAssociation> ()
+          .Add (Restrictions.Eq ("Machine.Id", machine.Id))
+          .Add (Restrictions.Gt ("Id", id))
+          .Add (Restrictions.IsNull ("ParentGlobal"))
+          .Add (Restrictions.IsNull ("ParentMachine"));
+        if (range.Upper.HasValue) {
+          criteria = criteria
+            .Add (Restrictions.Lt ("Begin", (LowerBound<DateTime>)range.Upper.Value));
+        }
+        if (range.Lower.HasValue) {
+          criteria = criteria
+            .Add (Restrictions.Or (
+              Restrictions.IsNull ("End"),
+              Restrictions.Gt ("End", (UpperBound<DateTime>)range.Lower.Value)));
+        }
+        return criteria;
       }
-      if (range.Lower.HasValue) {
-        criteria = criteria
-          .Add (Restrictions.Or (
-            Restrictions.IsNull ("End"),
-            Restrictions.Gt ("End", (UpperBound<DateTime>)range.Lower.Value)));
-      }
-      return criteria
-        .List<IMachineStateTemplateAssociation> ();
     }
 
     /// <summary>
@@ -95,7 +99,7 @@ namespace Lemoine.GDBPersistentClasses
       association.Option = option;
       association.Priority = Lemoine.Info.ConfigSet
         .LoadAndGet (PRIORITY_KEY, PRIORITY_DEFAULT);
-      return InsertModification (association, false, false);
+      return InsertModification (association);
     }
 
     /// <summary>
@@ -116,7 +120,7 @@ namespace Lemoine.GDBPersistentClasses
       association.Option = option;
       association.Priority = Lemoine.Info.ConfigSet
         .LoadAndGet (PRIORITY_KEY, PRIORITY_DEFAULT);
-      return InsertModification (association, false, false);
+      return InsertModification (association);
     }
 
     /// <summary>
@@ -136,7 +140,7 @@ namespace Lemoine.GDBPersistentClasses
       IMachineStateTemplateAssociation subModification = association.Clone (range);
       subModification.Priority = association.StatusPriority;
       preChange (subModification);
-      var modificationId = InsertModification (subModification, true, true);
+      var modificationId = InsertModification (subModification);
 
       var persistentSubModification = ModelDAOHelper.DAOFactory.MachineModificationDAO
           .FindById (modificationId, association.Machine);
@@ -147,7 +151,7 @@ namespace Lemoine.GDBPersistentClasses
       return persistentSubModification;
     }
 
-    long InsertModification (IMachineStateTemplateAssociation association, bool subModification, bool fillStatus)
+    long InsertModification (IMachineStateTemplateAssociation association)
     {
       Debug.Assert (null != association);
       Debug.Assert (null != association.Machine);
@@ -156,103 +160,8 @@ namespace Lemoine.GDBPersistentClasses
         log.Debug ($"InsertModification: Create assocation with priority {association.Priority}");
       }
 
-      using (var session = ModelDAOHelper.DAOFactory.OpenSession ()) {
-        string partitionExistsRequest = string.Format (@"
-SELECT EXISTS (
-SELECT 1 FROM information_schema.tables
-WHERE table_schema='pgfkpart'
-  AND table_name='machinestatetemplateassociation_p{0}'
-);
-", association.Machine.Id);
-        bool partitionExists = NHibernateHelper.GetCurrentSession ()
-          .CreateSQLQuery (partitionExistsRequest)
-          .AddScalar ("exists", NHibernate.NHibernateUtil.Boolean)
-          .UniqueResult<bool> ();
-        if (!partitionExists) {
-          base.MakePersistent (association);
-          return association.Id;
-        }
-
-        using (var transaction = session.BeginTransaction ("MachineStateTemplateAssociationDAO.MakePersistent.Partitioned", TransactionLevel.ReadCommitted, true)) {
-          try {
-            var insertIntoMachineModificationQuery = string.Format (@"
-INSERT INTO pgfkpart.machinemodification_p{0}
-  (modificationreferencedtable, machinemodificationmachineid, modificationpriority, parentglobalmodificationid, parentmachinemodificationid, modificationauto)
-VALUES ('MachineStateTemplateAssociation', {0}, :Priority, :ParentGlobal, :ParentMachine, :Auto)
-RETURNING modificationid;
-",
-              association.Machine.Id // 0
-      );
-            long? parentGlobalId = (null != association.ParentGlobal)
-              ? ((association.ParentGlobal)).Id
-              : (long?)null;
-            long? parentMachineId = (null != association.ParentMachine)
-              ? ((association.ParentMachine)).Id
-              : (long?)null;
-            var modificationId = NHibernateHelper.GetCurrentSession ()
-              .CreateSQLQuery (insertIntoMachineModificationQuery)
-              .AddScalar ("modificationid", NHibernate.NHibernateUtil.Int64)
-              .SetInt32 ("Priority", association.Priority)
-              .SetParameter ("ParentGlobal", parentGlobalId, NHibernate.NHibernateUtil.Int64)
-              .SetParameter ("ParentMachine", parentMachineId, NHibernate.NHibernateUtil.Int64)
-              .SetBoolean ("Auto", association.Auto)
-              .UniqueResult<long> ();
-
-            var insertIntoMachineStateTemplateAssociationQuery = $"""
-INSERT INTO pgfkpart.machinestatetemplateassociation_p{association.Machine.Id} (modificationid, machineid, machinestatetemplateid,
-  nextmachinestatetemplateid, userid, shiftid,
-  machinestatetemplateassociationbegin, machinestatetemplateassociationend,
-  machinestatetemplateassociationforce, machinestatetemplateassociationoption, machinestatetemplateassociationdynamic)
-VALUES (:Id, :Machine, :MachineStateTemplate, :NextMachineStateTemplate, :User, :Shift, :Begin, :End, :Force, :Option, :Dynamic);
-""";
-            int? option = association.Option.HasValue
-              ? (int?)association.Option.Value
-              : null;
-            NHibernateHelper.GetCurrentSession ()
-              .CreateSQLQuery (insertIntoMachineStateTemplateAssociationQuery)
-              .SetInt64 ("Id", modificationId)
-              .SetEntity ("Machine", association.Machine)
-              .SetParameter ("MachineStateTemplate", association.MachineStateTemplate, NHibernateUtil.Entity (typeof (MachineStateTemplate)))
-              .SetParameter ("NextMachineStateTemplate", association.NextMachineStateTemplate, NHibernateUtil.Entity (typeof (MachineStateTemplate)))
-              .SetParameter ("User", association.User, NHibernateUtil.Entity (typeof (User)))
-              .SetParameter ("Shift", association.Shift, NHibernateUtil.Entity (typeof (Shift)))
-              .SetParameter ("Begin", association.Begin, (NHibernate.Type.IType)new Lemoine.NHibernateTypes.UtcLowerBoundDateTimeSecondsType ())
-              .SetParameter ("End", association.End, (NHibernate.Type.IType)new Lemoine.NHibernateTypes.UtcUpperBoundDateTimeSecondsType ())
-              .SetBoolean ("Force", association.Force)
-              .SetParameter ("Option", option, NHibernateUtil.Int32)
-              .SetString ("Dynamic", association.Dynamic)
-              .ExecuteUpdate ();
-
-            if (fillStatus) {
-              if (!subModification && transaction.TopTransaction) {
-                transaction.CommitNew ();
-              }
-
-              var insertIntoStatusQuery = $"""
-INSERT INTO pgfkpart.machinemodificationstatus_p{association.Machine.Id} (modificationid, machinemodificationstatusmachineid, analysisiterations, analysistotalduration, modificationstatuspriority)
-SELECT modificationid, machinemodificationmachineid, 0, 0, modificationpriority
-FROM pgfkpart.machinemodification_p{association.Machine.Id} m
-WHERE machinemodificationmachineid={association.Machine.Id}
-  AND modificationid=:Id;
-""";
-              NHibernateHelper.GetCurrentSession ()
-                .CreateSQLQuery (insertIntoStatusQuery)
-                .SetInt64 ("Id", modificationId)
-                .ExecuteUpdate ();
-            }
-
-            transaction.Commit ();
-            return modificationId;
-          }
-          catch (Exception ex) {
-            log.Exception (ex, "Insert");
-            if (ExceptionTest.IsTransactionSerializationFailure (ex)) {
-              transaction.FlagSerializationFailure ();
-            }
-            throw;
-          }
-        }
-      }
+      MakePersistent (association);
+      return association.Id;
     }
 
     /// <summary>
@@ -263,10 +172,19 @@ WHERE machinemodificationmachineid={association.Machine.Id}
     protected internal override ICriterion GetMachineCriterion (int machineId)
     {
       return Restrictions.Conjunction ()
-        .Add (Restrictions.Eq ("ModificationMachine.Id", machineId))
-        .Add (Restrictions.Disjunction ()
-          .Add (Restrictions.IsNull ("ModificationStatusMachine"))
-          .Add (Restrictions.Eq ("ModificationStatusMachine.Id", machineId)))
+        .Add (MachineModificationDAO.GetMachineCriterionWithStatus (machineId))
+        .Add (Restrictions.Eq ("Machine.Id", machineId));
+    }
+
+    /// <summary>
+    /// Same criterion for the modifications without any status yet
+    /// </summary>
+    /// <param name="machineId"></param>
+    /// <returns></returns>
+    protected internal override ICriterion GetFallbackMachineCriterion (int machineId)
+    {
+      return Restrictions.Conjunction ()
+        .Add (MachineModificationDAO.GetNoStatusCriterion (machineId))
         .Add (Restrictions.Eq ("Machine.Id", machineId));
     }
   }

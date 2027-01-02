@@ -32,7 +32,7 @@ namespace Lemoine.GDBPersistentClasses
     }
 
     /// <summary>
-    /// Insert a new row directly in the database
+    /// Insert a new row in the database
     /// </summary>
     /// <param name="association"></param>
     /// <param name="range"></param>
@@ -45,41 +45,9 @@ namespace Lemoine.GDBPersistentClasses
       using (var session = ModelDAOHelper.DAOFactory.OpenSession ()) {
         ModelDAOHelper.DAOFactory.Flush ();
 
-        string partitionExistsRequest = string.Format (@"
-SELECT EXISTS (
-SELECT 1 FROM information_schema.tables
-WHERE table_schema='pgfkpart'
-  AND table_name='reasonproposal_p{0}'
-);
-", association.Machine.Id);
-        bool partitionExists = NHibernateHelper.GetCurrentSession ()
-          .CreateSQLQuery (partitionExistsRequest)
-          .AddScalar ("exists", NHibernate.NHibernateUtil.Boolean)
-          .UniqueResult<bool> ();
-        if (!partitionExists) {
-          var reasonProposal = ModelDAOHelper.ModelFactory.CreateReasonProposal (association, range);
-          ModelDAOHelper.DAOFactory.ReasonProposalDAO.MakePersistent (reasonProposal);
-          return reasonProposal.Id;
-        }
-
-        var insertQuery = $@"
-INSERT INTO pgfkpart.reasonproposal_p{association.Machine.Id}
-  (machineid, modificationid, reasonproposaldatetimerange, reasonid, reasonproposalscore, reasonproposalkind, reasonproposaldetails, reasondata)
-VALUES ({association.Machine.Id}, :ModificationId, :Range, :Reason, :ReasonScore, :Kind, :Details, CAST(:Data AS jsonb))
-RETURNING reasonproposalid;
-";
-        var id = NHibernateHelper.GetCurrentSession ()
-          .CreateSQLQuery (insertQuery)
-          .AddScalar ("reasonproposalid", NHibernate.NHibernateUtil.Int32)
-          .SetInt64 ("ModificationId", ((IDataWithId<long>)association).Id)
-          .SetParameter ("Range", range, (NHibernate.Type.IType)new Lemoine.NHibernateTypes.UTCDateTimeRangeType ())
-          .SetParameter ("Reason", association.Reason, NHibernateUtil.Entity (typeof (Reason)))
-          .SetDouble ("ReasonScore", association.ReasonScore)
-          .SetInt32 ("Kind", (int)association.Kind)
-          .SetString ("Details", association.ReasonDetails)
-          .SetString ("Data", association.JsonData)
-          .UniqueResult<int> ();
-        return id;
+        var reasonProposal = ModelDAOHelper.ModelFactory.CreateReasonProposal (association, range);
+        MakePersistent (reasonProposal);
+        return reasonProposal.Id;
       }
     }
 

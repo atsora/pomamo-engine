@@ -65,7 +65,7 @@ namespace Lemoine.Analysis
     /// that have no analysis status row yet are not seen.
     ///
     /// This is done for a machine only if it is safe, when an upsert is used
-    /// (config key machinemodificationstatus.upsert.active.partition and the table is partitioned)
+    /// (config key machinemodificationstatus.upsert.active)
     /// </summary>
     static readonly string CHECK_SUB_MODIFICATIONS_FILL_OTHER_MACHINES_KEY = "Analysis.Modification.CheckSubModifications.FillOtherMachines";
     static readonly bool CHECK_SUB_MODIFICATIONS_FILL_OTHER_MACHINES_DEFAULT = true;

@@ -55,7 +55,7 @@ namespace Lemoine.GDBPersistentClasses
       association.Option = AssociationOption.TrackSlotChanges;
       association.Priority = Lemoine.Info.ConfigSet
         .LoadAndGet (MANUAL_REASON_PRIORITY_KEY, MANUAL_REASON_PRIORITY_DEFAULT);
-      return Insert (association, false, false);
+      return Insert (association);
     }
 
     /// <summary>
@@ -70,7 +70,7 @@ namespace Lemoine.GDBPersistentClasses
       association.ResetManualReason ();
       association.Priority = Lemoine.Info.ConfigSet
         .LoadAndGet (MANUAL_REASON_PRIORITY_KEY, MANUAL_REASON_PRIORITY_DEFAULT);
-      return Insert (association, false, false);
+      return Insert (association);
     }
 
     /// <summary>
@@ -93,7 +93,7 @@ namespace Lemoine.GDBPersistentClasses
       association.Option = option;
       association.Priority = Lemoine.Info.ConfigSet
         .LoadAndGet (AUTO_REASON_PRIORITY_KEY, AUTO_REASON_PRIORITY_DEFAULT);
-      return Insert (association, false, false);
+      return Insert (association);
     }
 
     /// <summary>
@@ -150,7 +150,7 @@ namespace Lemoine.GDBPersistentClasses
         association.Dynamic = null;
         association.Priority = Lemoine.Info.ConfigSet
           .LoadAndGet (AUTO_REASON_PRIORITY_KEY, AUTO_REASON_PRIORITY_DEFAULT);
-        var resetModificationId = Insert (association, false, false);
+        var resetModificationId = Insert (association);
         actions.Add ($"new modification {resetModificationId} (Reset) to reset the reason slots in {cancelRange}");
         var resetModification = FindById (resetModificationId, machine);
         if (resetModification is null) {
@@ -187,7 +187,7 @@ namespace Lemoine.GDBPersistentClasses
       IReasonMachineAssociation subModification = association.Clone (range);
       subModification.Priority = association.StatusPriority;
       preChange (subModification);
-      var modificationId = Insert (subModification, true, true);
+      var modificationId = Insert (subModification);
 
       var persistentSubModification = ModelDAOHelper.DAOFactory.MachineModificationDAO
           .FindById (modificationId, association.Machine);
@@ -198,7 +198,7 @@ namespace Lemoine.GDBPersistentClasses
       return persistentSubModification;
     }
 
-    long Insert (IReasonMachineAssociation association, bool subModification, bool fillStatus)
+    long Insert (IReasonMachineAssociation association)
     {
       Debug.Assert (null != association);
       Debug.Assert (null != association.Machine);
@@ -207,111 +207,8 @@ namespace Lemoine.GDBPersistentClasses
         log.Debug ($"Insert: Create assocation with priority {association.Priority}");
       }
 
-      using (var session = ModelDAOHelper.DAOFactory.OpenSession ()) {
-        string partitionExistsRequest = string.Format (@"
-SELECT EXISTS (
-SELECT 1 FROM information_schema.tables
-WHERE table_schema='pgfkpart'
-  AND table_name='reasonmachineassociation_p{0}'
-);
-", association.Machine.Id);
-        bool partitionExists = NHibernateHelper.GetCurrentSession ()
-          .CreateSQLQuery (partitionExistsRequest)
-          .AddScalar ("exists", NHibernate.NHibernateUtil.Boolean)
-          .UniqueResult<bool> ();
-        if (!partitionExists) {
-          base.MakePersistent (association);
-          return ((IDataWithId<long>)association).Id;
-        }
-
-        using (var transaction = session.BeginTransaction ("ReasonMachineAssociationDAO.MakePersistent.Partitioned", TransactionLevel.ReadCommitted, true)) {
-          try {
-            var insertIntoMachineModificationQuery = string.Format (@"
-INSERT INTO pgfkpart.machinemodification_p{0}
-  (modificationreferencedtable, machinemodificationmachineid, modificationpriority, parentglobalmodificationid, parentmachinemodificationid, modificationauto)
-VALUES ('ReasonMachineAssociation', {0}, :Priority, :ParentGlobal, :ParentMachine, :Auto)
-RETURNING modificationid;
-",
-              association.Machine.Id // 0
-      );
-            long? parentGlobalId = (null != association.ParentGlobal)
-              ? ((IDataWithId<long>)(association.ParentGlobal)).Id
-              : (long?)null;
-            long? parentMachineId = (null != association.ParentMachine)
-              ? ((IDataWithId<long>)(association.ParentMachine)).Id
-              : (long?)null;
-            var modificationId = NHibernateHelper.GetCurrentSession ()
-              .CreateSQLQuery (insertIntoMachineModificationQuery)
-              .AddScalar ("modificationid", NHibernate.NHibernateUtil.Int64)
-              .SetInt32 ("Priority", association.Priority)
-              .SetParameter ("ParentGlobal", parentGlobalId, NHibernate.NHibernateUtil.Int64)
-              .SetParameter ("ParentMachine", parentMachineId, NHibernate.NHibernateUtil.Int64)
-              .SetBoolean ("Auto", association.Auto)
-              .UniqueResult<long> ();
-
-            var insertIntoReasonMachineAssociationQuery = string.Format (@"
-INSERT INTO pgfkpart.reasonmachineassociation_p{0} (modificationid, machineid, reasonid, 
-  reasonmachineassociationbegin, reasonmachineassociationend, reasondetails,
-  reasonmachineassociationoption, reasonmachineassociationreasonscore,
-  reasonmachineassociationkind,
-  reasonmachineassociationdynamic, reasondata)
-VALUES (:Id, :Machine, :Reason, :Begin, :End, :Details, :Option, :ReasonScore, :Kind, :Dynamic, CAST(:Data AS jsonb));
-",
-              association.Machine.Id);
-            var dynamic = (string.IsNullOrEmpty (association.Dynamic))
-              ? null
-              : association.Dynamic;
-            var details = (string.IsNullOrEmpty (association.ReasonDetails))
-              ? null
-              : association.ReasonDetails;
-            int? option = association.Option.HasValue
-              ? (int?)association.Option.Value
-              : null;
-            NHibernateHelper.GetCurrentSession ()
-              .CreateSQLQuery (insertIntoReasonMachineAssociationQuery)
-              .SetInt64 ("Id", modificationId)
-              .SetEntity ("Machine", association.Machine)
-              .SetParameter ("Reason", association.Reason, NHibernateUtil.Entity (typeof (Reason)))
-              .SetParameter ("Begin", association.Begin, (NHibernate.Type.IType)new Lemoine.NHibernateTypes.UtcLowerBoundDateTimeSecondsType ())
-              .SetParameter ("End", association.End, (NHibernate.Type.IType)new Lemoine.NHibernateTypes.UtcUpperBoundDateTimeSecondsType ())
-              .SetString ("Details", details)
-              .SetParameter ("Option", option, NHibernateUtil.Int32)
-              .SetDouble ("ReasonScore", association.ReasonScore)
-              .SetInt32 ("Kind", (int)association.Kind)
-              .SetString ("Dynamic", dynamic)
-              .SetString ("Data", association.JsonData)
-              .ExecuteUpdate ();
-
-            if (fillStatus) {
-              if (!subModification && transaction.TopTransaction) {
-                transaction.CommitNew ();
-              }
-
-              var insertIntoStatusQuery = string.Format (@"
-INSERT INTO pgfkpart.machinemodificationstatus_p{0} (modificationid, machinemodificationstatusmachineid, analysisiterations, analysistotalduration, modificationstatuspriority)
-SELECT modificationid, machinemodificationmachineid, 0, 0, modificationpriority
-FROM pgfkpart.machinemodification_p{0} m
-WHERE machinemodificationmachineid={0}
-  AND modificationid=:Id
-;", association.Machine.Id);
-              NHibernateHelper.GetCurrentSession ()
-                .CreateSQLQuery (insertIntoStatusQuery)
-                .SetInt64 ("Id", modificationId)
-                .ExecuteUpdate ();
-            }
-
-            transaction.Commit ();
-            return modificationId;
-          }
-          catch (Exception ex) {
-            log.Exception (ex, "Insert");
-            if (ExceptionTest.IsTransactionSerializationFailure (ex)) {
-              transaction.FlagSerializationFailure ();
-            }
-            throw;
-          }
-        }
-      }
+      MakePersistent (association);
+      return ((IDataWithId<long>)association).Id;
     }
 
     /// <summary>
@@ -322,10 +219,19 @@ WHERE machinemodificationmachineid={0}
     protected internal override ICriterion GetMachineCriterion (int machineId)
     {
       return Restrictions.Conjunction ()
-        .Add (Restrictions.Eq ("ModificationMachine.Id", machineId))
-        .Add (Restrictions.Disjunction ()
-          .Add (Restrictions.IsNull ("ModificationStatusMachine"))
-          .Add (Restrictions.Eq ("ModificationStatusMachine.Id", machineId)))
+        .Add (MachineModificationDAO.GetMachineCriterionWithStatus (machineId))
+        .Add (Restrictions.Eq ("Machine.Id", machineId));
+    }
+
+    /// <summary>
+    /// Same criterion for the modifications without any status yet
+    /// </summary>
+    /// <param name="machineId"></param>
+    /// <returns></returns>
+    protected internal override ICriterion GetFallbackMachineCriterion (int machineId)
+    {
+      return Restrictions.Conjunction ()
+        .Add (MachineModificationDAO.GetNoStatusCriterion (machineId))
         .Add (Restrictions.Eq ("Machine.Id", machineId));
     }
 

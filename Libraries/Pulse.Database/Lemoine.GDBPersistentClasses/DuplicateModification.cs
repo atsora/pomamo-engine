@@ -158,22 +158,27 @@ namespace Lemoine.GDBPersistentClasses
         return Enumerable.Empty<T> ();
       }
 
-      return CreateRootCriteria<T> (machine)
-        .Add (Restrictions.Gt ("Id", afterId))
-        .Add (Restrictions.Lt ("Id", beforeId))
-        .Add (ReasonMachineAssociationDAO.InUtcRange (range))
-        .List<T> ()
+      // The modifications without any status yet are new: they must be returned too
+      return MachineModificationDAO.ListWithOptionalStatus<T> (machine.Id,
+        () => CreateAnyStatusRootCriteria<T> (machine)
+          .Add (Restrictions.Gt ("Id", afterId))
+          .Add (Restrictions.Lt ("Id", beforeId))
+          .Add (ReasonMachineAssociationDAO.InUtcRange (range)))
         .Where (x => AnalysisStatus.Duplicate != x.AnalysisStatus);
     }
 
+    /// <summary>
+    /// Root associations with a status
+    /// </summary>
     static ICriteria CreateRootCriteria<T> (IMachine machine)
+      where T : MachineAssociation
+      => CreateAnyStatusRootCriteria<T> (machine)
+      .Add (MachineModificationDAO.GetMachineCriterionWithStatus (machine.Id));
+
+    static ICriteria CreateAnyStatusRootCriteria<T> (IMachine machine)
       where T : MachineAssociation
       => NHibernateHelper.GetCurrentSession ()
       .CreateCriteria<T> ()
-      .Add (Restrictions.Eq ("ModificationMachine.Id", machine.Id))
-      .Add (Restrictions.Disjunction ()
-        .Add (Restrictions.IsNull ("ModificationStatusMachine"))
-        .Add (Restrictions.Eq ("ModificationStatusMachine.Id", machine.Id)))
       .Add (Restrictions.Eq ("Machine.Id", machine.Id))
       .Add (Restrictions.IsNull ("ParentGlobal"))
       .Add (Restrictions.IsNull ("ParentMachine"));

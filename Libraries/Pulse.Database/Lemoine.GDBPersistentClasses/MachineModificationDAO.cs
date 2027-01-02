@@ -25,12 +25,7 @@ namespace Lemoine.GDBPersistentClasses
     , IMachineModificationDAO
   {
     static readonly string UPSERT_ACTIVE_KEY = "machinemodificationstatus.upsert.active";
-    static readonly bool UPSERT_ACTIVE_DEFAULT = false; // false until conflict errors are propagated to the parent table in case the table is partitioned. And not really useful after the additional condition AND NOT EXISTS is added
-    // And not sure ON CONFLICT and RETURNING work nice together: keep false for the moment
-
-    static readonly string UPSERT_ACTIVE_IN_PARTITION_KEY = "machinemodificationstatus.upsert.active.partition";
-    static readonly bool UPSERT_ACTIVE_IN_PARTITION_DEFAULT = true;
-    // In a partition (pgfkpart.machinemodificationstatus_pX), which is a real table, ON CONFLICT DO NOTHING works fine.
+    static readonly bool UPSERT_ACTIVE_DEFAULT = true;
     // The condition AND NOT EXISTS of CreateNewAnalysisStatus is a separate request: it does not prevent
     // two concurrent transactions from inserting the same rows. With ON CONFLICT DO NOTHING, in READ COMMITTED,
     // the second transaction skips these rows instead of raising a unique violation; in SERIALIZABLE,
@@ -46,17 +41,57 @@ namespace Lemoine.GDBPersistentClasses
     { }
 
     /// <summary>
-    /// Get a criterion on the machine
+    /// Get a criterion on the machine. The machinemodificationstatus row must exist, see also <see cref="GetNoStatusCriterion"/>
+    ///
+    /// The machine of both tables is required to read only the partitions of the machine.
+    /// A condition "no status or the status of this machine" would read (and lock in a serializable transaction)
+    /// the status of all the machines
     /// </summary>
     /// <param name="machineId"></param>
     /// <returns></returns>
-    protected internal override ICriterion GetMachineCriterion (int machineId)
+    internal static ICriterion GetMachineCriterionWithStatus (int machineId)
     {
       return Restrictions.Conjunction ()
         .Add (Restrictions.Eq ("ModificationMachine.Id", machineId))
-        .Add (Restrictions.Disjunction ()
-          .Add (Restrictions.IsNull ("ModificationStatusMachine"))
-          .Add (Restrictions.Eq ("ModificationStatusMachine.Id", machineId)));
+        .Add (Restrictions.Eq ("ModificationStatusMachine.Id", machineId));
+    }
+
+    /// <summary>
+    /// Get a criterion for the modifications of a machine without any machinemodificationstatus row yet
+    /// </summary>
+    /// <param name="machineId"></param>
+    /// <returns></returns>
+    internal static ICriterion GetNoStatusCriterion (int machineId)
+    {
+      return Restrictions.Conjunction ()
+        .Add (Restrictions.Eq ("ModificationMachine.Id", machineId))
+        .Add (Expression.Sql ("""
+          NOT EXISTS (SELECT 1 FROM machinemodificationstatus nostatus
+                      WHERE nostatus.modificationid={alias}.modificationid AND nostatus.machinemodificationstatusmachineid=?)
+          """, machineId, NHibernateUtil.Int32));
+    }
+
+    /// <summary>
+    /// Get the modifications of a machine, with and without any machinemodificationstatus row, ordered by id
+    /// </summary>
+    /// <param name="machineId"></param>
+    /// <param name="createCriteria">Create the criteria, without the condition on the machine of MachineModification</param>
+    /// <returns></returns>
+    internal static IList<T> ListWithOptionalStatus<T> (int machineId, Func<ICriteria> createCriteria)
+      where T : IMachineModification
+    {
+      // In this order, not to miss a modification whose status is created meanwhile by another transaction
+      var withoutStatus = createCriteria ()
+        .Add (GetNoStatusCriterion (machineId))
+        .List<T> ();
+      var withStatus = createCriteria ()
+        .Add (GetMachineCriterionWithStatus (machineId))
+        .List<T> ();
+      return withoutStatus
+        .Concat (withStatus)
+        .Distinct ()
+        .OrderBy (x => ((IDataWithId<long>)x).Id)
+        .ToList ();
     }
 
     /// <summary>
@@ -64,12 +99,14 @@ namespace Lemoine.GDBPersistentClasses
     /// </summary>
     /// <param name="machineId"></param>
     /// <returns></returns>
-    ICriterion GetMachineCriterionWithStatus (int machineId)
-    {
-      return Restrictions.Conjunction ()
-        .Add (Restrictions.Eq ("ModificationMachine.Id", machineId))
-        .Add (Restrictions.Eq ("ModificationStatusMachine.Id", machineId)); // The machinemodificationstatus row must exist
-    }
+    protected internal override ICriterion GetMachineCriterion (int machineId) => GetMachineCriterionWithStatus (machineId);
+
+    /// <summary>
+    /// <see cref="GenericByMachineNHibernateDAO{T, I, ID}"/>
+    /// </summary>
+    /// <param name="machineId"></param>
+    /// <returns></returns>
+    protected internal override ICriterion GetFallbackMachineCriterion (int machineId) => GetNoStatusCriterion (machineId);
 
     /// <summary>
     /// MakePersistent implementation
@@ -367,14 +404,16 @@ namespace Lemoine.GDBPersistentClasses
         return new List<IMachineModification> ();
       }
 
-      return NHibernateHelper.GetCurrentSession ()
-        .CreateCriteria<MachineModification> ()
-        .Add (Restrictions.Eq ("ParentMachine", modification))
-        .Add (ModificationDAO.GetNotCompletedCriterion ())
-        .AddOrder (Order.Desc ("StatusPriority"))
-        .AddOrder (Order.Desc ("Priority"))
-        .AddOrder (Order.Asc ("Id"))
-        .List<IMachineModification> ();
+      // A sub-modification has the same machine as its parent. It is not completed if it has no status yet
+      return ListWithOptionalStatus<IMachineModification> (modification.Machine.Id,
+        () => NHibernateHelper.GetCurrentSession ()
+          .CreateCriteria<MachineModification> ()
+          .Add (Restrictions.Eq ("ParentMachine", modification))
+          .Add (ModificationDAO.GetNotCompletedCriterion ()))
+        .OrderByDescending (x => x.StatusPriority)
+        .ThenByDescending (x => x.Priority)
+        .ThenBy (x => ((IDataWithId<long>)x).Id)
+        .ToList ();
     }
 
     /// <summary>
@@ -537,10 +576,11 @@ namespace Lemoine.GDBPersistentClasses
         return new List<IMachineModification> ();
       }
 
-      return NHibernateHelper.GetCurrentSession ()
-        .CreateCriteria<MachineModification> ()
-        .Add (Restrictions.Eq ("ParentMachine", modification))
-        .List<IMachineModification> ();
+      // A sub-modification has the same machine as its parent
+      return ListWithOptionalStatus<IMachineModification> (modification.Machine.Id,
+        () => NHibernateHelper.GetCurrentSession ()
+          .CreateCriteria<MachineModification> ()
+          .Add (Restrictions.Eq ("ParentMachine", modification)));
     }
 
     /// <summary>
@@ -883,30 +923,10 @@ WHERE machinemodificationmachineid=:MachineId")
         .ToArray ();
       var modificationIdsString = string.Join (",", modificationIdStringArray);
 
-      // To limit the exclusive locks on the parent table,
-      // test first directly in the partitioned table
       // Note: in insertRequest, all the not null empty fields must be specified else an update is run to initialize them
-      if (StatusPartitionExists (machine)) {
-        // Note: no conflict target in the upsert, so that it does not depend on the unique index of the partition
-        var onConflict = IsUpsertActiveInPartition () ? "ON CONFLICT DO NOTHING" : "";
-        return $"""
-INSERT INTO pgfkpart.machinemodificationstatus_p{machine.Id} (modificationid, machinemodificationstatusmachineid, modificationstatuspriority, analysisiterations, analysistotalduration)
-SELECT modificationid, machinemodificationmachineid, modificationpriority, 0, 0
-FROM pgfkpart.machinemodification_p{machine.Id} m
-WHERE machinemodificationmachineid={machine.Id}
-  AND modificationid IN ({modificationIdsString})
-{onConflict};
-""";
-      }
-      else { // !partitionExists
-        // Note: if the parent table is partitioned by pgfkpart, ON CONFLICT is not effective,
-        // because the conflict happens in the partition the trigger inserts into
-        // No conflict target, so that it is valid with and without the native partitioning:
-        // the machine is then part of the primary key
-        var onConflict = Lemoine.Info.ConfigSet.LoadAndGet<bool> (UPSERT_ACTIVE_KEY, UPSERT_ACTIVE_DEFAULT)
-          ? "ON CONFLICT DO NOTHING"
-          : "";
-        return $"""
+      // No conflict target in the upsert, so that it does not depend on the unique index
+      var onConflict = IsUpsertActive () ? "ON CONFLICT DO NOTHING" : "";
+      return $"""
 INSERT INTO machinemodificationstatus (modificationid, machinemodificationstatusmachineid, modificationstatuspriority, analysisiterations, analysistotalduration)
 SELECT modificationid, machinemodificationmachineid, modificationpriority, 0, 0
 FROM machinemodification
@@ -914,26 +934,10 @@ WHERE machinemodificationmachineid={machine.Id}
   AND modificationid IN ({modificationIdsString})
 {onConflict};
 """;
-      }
     }
 
-    static bool IsUpsertActiveInPartition () =>
-      Lemoine.Info.ConfigSet.LoadAndGet<bool> (UPSERT_ACTIVE_IN_PARTITION_KEY, UPSERT_ACTIVE_IN_PARTITION_DEFAULT);
-
-    bool StatusPartitionExists (IMachine machine)
-    {
-      var partitionExistsRequest = $"""
-SELECT EXISTS (
-SELECT 1 FROM information_schema.tables
-WHERE table_schema='pgfkpart'
-  AND table_name='machinemodificationstatus_p{machine.Id}'
-);
-""";
-      return NHibernateHelper.GetCurrentSession ()
-        .CreateSQLQuery (partitionExistsRequest)
-        .AddScalar ("exists", NHibernate.NHibernateUtil.Boolean)
-        .UniqueResult<bool> ();
-    }
+    static bool IsUpsertActive () =>
+      Lemoine.Info.ConfigSet.LoadAndGet<bool> (UPSERT_ACTIVE_KEY, UPSERT_ACTIVE_DEFAULT);
 
     /// <summary>
     /// <see cref="IMachineModificationDAO"/>
@@ -944,7 +948,7 @@ WHERE table_schema='pgfkpart'
     {
       Debug.Assert (null != machine);
 
-      return IsUpsertActiveInPartition () && StatusPartitionExists (machine);
+      return IsUpsertActive ();
     }
 
     /// <summary>

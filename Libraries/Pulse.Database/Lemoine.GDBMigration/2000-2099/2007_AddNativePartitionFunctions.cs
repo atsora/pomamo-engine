@@ -19,10 +19,12 @@ namespace Lemoine.GDBMigration
   /// The partitions are pgfkpart.{table}_p{id}, as with pg_fkpart
   ///
   /// <item>partitionedtable: table of the partitioning criteria that can't be deduced from the catalog</item>
+  /// <item>partitionforeignkey: table of the foreign keys between two partitioned tables that are created partition by partition</item>
   /// <item>partitionstatus: view of the partitioning (native, pgfkpart, unpartitioned) and of the partition keys of the tables</item>
   /// <item>nativepartitiontables: view of the natively partitioned tables, with a single level</item>
   /// <item>nativepartitions: view of their partitions</item>
   /// <item>nativepartitioncreate: create if needed the partition of a table</item>
+  /// <item>nativepartitionforeignkeys: create the missing foreign keys of partitionforeignkey of a partition</item>
   /// <item>nativepartitioncreatekey: create the partitions of all the tables for a new row of a key table</item>
   /// <item>nativepartitiondropkey: drop the partitions of all the tables for a row of a key table</item>
   /// <item>nativepartitioncomplete: create all the missing partitions</item>
@@ -52,7 +54,9 @@ namespace Lemoine.GDBMigration
     override public void Up ()
     {
       AddPartitionedTable ();
+      AddPartitionForeignKeyTable ();
       AddViews ();
+      AddForeignKeyFunction ();
       AddCreateFunctions ();
       AddDropFunctions ();
       AddTriggers ();
@@ -74,10 +78,91 @@ namespace Lemoine.GDBMigration
       Database.ExecuteNonQuery ("DROP FUNCTION IF EXISTS public.nativepartitiondropkey (text, integer)");
       Database.ExecuteNonQuery ("DROP FUNCTION IF EXISTS public.nativepartitioncreatekey (text, integer)");
       Database.ExecuteNonQuery ("DROP FUNCTION IF EXISTS public.nativepartitioncreate (regclass, integer)");
+      Database.ExecuteNonQuery ("DROP FUNCTION IF EXISTS public.nativepartitionforeignkeys (regclass, integer)");
       Database.ExecuteNonQuery ("DROP VIEW IF EXISTS public.partitionstatus");
       Database.ExecuteNonQuery ("DROP VIEW IF EXISTS public.nativepartitions");
       Database.ExecuteNonQuery ("DROP VIEW IF EXISTS public.nativepartitiontables");
+      Database.ExecuteNonQuery ("DROP TABLE IF EXISTS public.partitionforeignkey");
       Database.ExecuteNonQuery ("DROP TABLE IF EXISTS public.partitionedtable");
+    }
+
+    void AddPartitionForeignKeyTable ()
+    {
+      // A foreign key between two partitioned tables has one constraint by partition in the catalog, and each partition is also
+      // referenced by the parent table. Two consequences when many tables reference the same one:
+      // - the creation of a partition locks the existing partitions, which blocks the insertions of the other machines
+      // - the first deletion in a partition prepares the requests of the referencing tables on all their partitions
+      // With a foreign key between the two partitions of a same machine, a machine has no effect on the other ones
+      Database.ExecuteNonQuery ("""
+        CREATE TABLE public.partitionforeignkey (
+          tableschema text NOT NULL DEFAULT 'public',
+          tablename text NOT NULL,
+          constraintname text NOT NULL,
+          columnname text NOT NULL,
+          referencedtable text NOT NULL,
+          referencedcolumn text NOT NULL,
+          ondelete text NOT NULL,
+          CONSTRAINT partitionforeignkey_pkey PRIMARY KEY (tableschema, tablename, constraintname),
+          CONSTRAINT partitionforeignkey_ondelete CHECK (ondelete IN ('CASCADE', 'RESTRICT', 'SET NULL'))
+        )
+        """);
+      Database.ExecuteNonQuery ("""
+        COMMENT ON TABLE public.partitionforeignkey IS
+        'Foreign keys between two natively partitioned tables of the same schema that are created between the partitions of a same machine (or machine module, line), and not between the parent tables, so that the creation of a machine does not lock the partitions of the other ones. The partition key is added to the columns. Used by nativepartitionforeignkeys'
+        """);
+    }
+
+    void AddForeignKeyFunction ()
+    {
+      // Called for each new partition: the foreign key is created with the second one of its two partitions.
+      // There is no ON UPDATE action, as for the other foreign keys with the partition key: the ids are never updated
+      Database.ExecuteNonQuery ("""
+        CREATE OR REPLACE FUNCTION public.nativepartitionforeignkeys (p_table regclass, p_keyid integer)
+        RETURNS integer
+        LANGUAGE plpgsql AS
+        $$
+        DECLARE
+          r record;
+          v_count integer := 0;
+        BEGIN
+          IF NOT EXISTS (SELECT 1 FROM public.partitionforeignkey d JOIN pg_catalog.pg_class c ON c.oid = p_table AND c.relname IN (d.tablename, d.referencedtable)) THEN
+            RETURN 0;
+          END IF;
+          -- The partitions are found by their name: the view nativepartitions would be too slow here, it is run for each new partition
+          FOR r IN
+            WITH f AS MATERIALIZED (
+              SELECT d.constraintname, d.columnname, d.referencedcolumn, d.ondelete,
+                     to_regclass (format ('%I.%I', d.tableschema, d.tablename)) AS tableid,
+                     to_regclass (format ('%I.%I', d.tableschema, d.referencedtable)) AS referencedtableid,
+                     to_regclass (format ('pgfkpart.%I', d.tablename || '_p' || p_keyid)) AS partition,
+                     to_regclass (format ('pgfkpart.%I', d.referencedtable || '_p' || p_keyid)) AS referencedpartition
+                FROM public.partitionforeignkey d
+                JOIN pg_catalog.pg_class c ON c.oid = p_table AND c.relname IN (d.tablename, d.referencedtable)
+                JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace AND n.nspname = d.tableschema)
+            SELECT f.*, a.attname AS keycolumn, ra.attname AS referencedkeycolumn
+              FROM f
+              JOIN pg_catalog.pg_inherits i ON i.inhrelid = f.partition AND i.inhparent = f.tableid
+              JOIN pg_catalog.pg_inherits ri ON ri.inhrelid = f.referencedpartition AND ri.inhparent = f.referencedtableid
+              JOIN pg_catalog.pg_partitioned_table p ON p.partrelid = f.tableid
+              JOIN pg_catalog.pg_attribute a ON a.attrelid = f.tableid AND a.attnum = p.partattrs[0]
+              JOIN pg_catalog.pg_partitioned_table rp ON rp.partrelid = f.referencedtableid
+              JOIN pg_catalog.pg_attribute ra ON ra.attrelid = f.referencedtableid AND ra.attnum = rp.partattrs[0]
+             WHERE NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint c WHERE c.conrelid = f.partition AND c.conname = f.constraintname)
+             ORDER BY f.tableid::text, f.constraintname
+          LOOP
+            EXECUTE format ('ALTER TABLE %s ADD CONSTRAINT %I FOREIGN KEY (%I, %I) REFERENCES %s (%I, %I) ON DELETE %s%s',
+                            r.partition, r.constraintname, r.columnname, r.keycolumn, r.referencedpartition, r.referencedcolumn, r.referencedkeycolumn,
+                            r.ondelete, CASE r.ondelete WHEN 'SET NULL' THEN format (' (%I)', r.columnname) ELSE '' END);
+            v_count := v_count + 1;
+          END LOOP;
+          RETURN v_count;
+        END
+        $$
+        """);
+      Database.ExecuteNonQuery ("""
+        COMMENT ON FUNCTION public.nativepartitionforeignkeys (regclass, integer) IS
+        'Create the missing foreign keys of partitionforeignkey from and to the partition of a table. Return the number of created foreign keys.'
+        """);
     }
 
     void AddPartitionedTable ()
@@ -275,6 +360,7 @@ namespace Lemoine.GDBMigration
             EXECUTE format ('ALTER TABLE pgfkpart.%I OWNER TO %I', v_name, v_owner);
           END IF;
           EXECUTE format ('ALTER TABLE %s ATTACH PARTITION pgfkpart.%I FOR VALUES IN (%s)', p_table, v_name, p_keyid);
+          PERFORM public.nativepartitionforeignkeys (p_table, p_keyid);
           RETURN format ('pgfkpart.%I', v_name)::regclass;
         END
         $$
@@ -343,6 +429,7 @@ namespace Lemoine.GDBMigration
       // and to detach it while some rows reference it. So the referencing tables are processed first,
       // and a referenced partition is emptied, detached, then dropped.
       // The other partitions, that are the biggest ones, are dropped at once, without any row by row delete.
+      // The foreign keys between two partitions (partitionforeignkey) are dropped first: they only lock the partitions to drop.
       //
       // A machine and its monitored machine have the same id. The trigger on machine runs before the cascade
       // to monitoredmachine: the partitions of both must be dropped together (operationcycle references operationslot)
@@ -359,7 +446,17 @@ namespace Lemoine.GDBMigration
           v_table oid;
           v_partition regclass;
           v_count integer := 0;
+          r record;
         BEGIN
+          FOR r IN
+            WITH p AS (SELECT partitionid FROM public.nativepartitions WHERE keytable = ANY (v_keytables) AND keyid = p_keyid)
+            SELECT f.conrelid::regclass AS partition, f.conname FROM pg_catalog.pg_constraint f
+             WHERE f.contype = 'f' AND f.conparentid = 0 AND f.conrelid IN (SELECT partitionid FROM p) AND f.confrelid IN (SELECT partitionid FROM p)
+             ORDER BY f.conrelid, f.conname
+          LOOP
+            EXECUTE format ('ALTER TABLE %s DROP CONSTRAINT %I', r.partition, r.conname);
+          END LOOP;
+
           SELECT array_agg (tableid::oid ORDER BY tableschema, tablename) INTO v_tables
             FROM public.nativepartitions WHERE keytable = ANY (v_keytables) AND keyid = p_keyid;
 
