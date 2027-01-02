@@ -36,9 +36,9 @@ namespace Lemoine.GDBMigration
         AddMachineColumn (table);
       }
 
-      converter.ConvertToNative (TableName.SHIFT_SUMMARY, ColumnName.MACHINE_ID, SHIFT_SUMMARY_ID);
+      converter.PartitionTable (TableName.SHIFT_SUMMARY, ColumnName.MACHINE_ID, SHIFT_SUMMARY_ID);
       foreach (var table in CHILD_TABLES) {
-        converter.ConvertToNative (table, ColumnName.MACHINE_ID, table + "id");
+        converter.PartitionTable (table, ColumnName.MACHINE_ID, table + "id");
         converter.AddForeignKey (table, GetForeignKey (table), SHIFT_SUMMARY_ID, ColumnName.MACHINE_ID,
           TableName.SHIFT_SUMMARY, SHIFT_SUMMARY_ID, ColumnName.MACHINE_ID, false);
       }
@@ -62,11 +62,11 @@ namespace Lemoine.GDBMigration
     {
       var converter = new NativePartitionConverter (Database);
       DropForeignKeys (converter);
-      converter.ConvertToPlain (TableName.SHIFT_SUMMARY_SECTION, ColumnName.MACHINE_ID, TableName.SHIFT_SUMMARY_SECTION + "id",
+      converter.UnpartitionTable (TableName.SHIFT_SUMMARY_SECTION, ColumnName.MACHINE_ID, TableName.SHIFT_SUMMARY_SECTION + "id",
         "shiftsummarysection_shiftsummaryid_shiftsummarysectionke_unique");
-      converter.ConvertToPlain (TableName.SHIFT_SUMMARY_CONTENT, ColumnName.MACHINE_ID, TableName.SHIFT_SUMMARY_CONTENT + "id",
+      converter.UnpartitionTable (TableName.SHIFT_SUMMARY_CONTENT, ColumnName.MACHINE_ID, TableName.SHIFT_SUMMARY_CONTENT + "id",
         "shiftsummarycontent_shiftsummaryid_shiftsummarycontentge_unique");
-      converter.ConvertToPlain (TableName.SHIFT_SUMMARY, ColumnName.MACHINE_ID, SHIFT_SUMMARY_ID);
+      converter.UnpartitionTable (TableName.SHIFT_SUMMARY, ColumnName.MACHINE_ID, SHIFT_SUMMARY_ID);
 
       foreach (var table in CHILD_TABLES) {
         Database.RemoveColumn (table, ColumnName.MACHINE_ID);

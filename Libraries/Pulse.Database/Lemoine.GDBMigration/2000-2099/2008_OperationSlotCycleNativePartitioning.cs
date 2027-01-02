@@ -29,10 +29,10 @@ namespace Lemoine.GDBMigration
       DropForeignKeys (converter);
       // NOT VALID: it is validated once, by the conversion
       SetOperationForeignKey ("RESTRICT", " NOT VALID");
-      converter.ConvertToNative (TableName.OPERATION_SLOT, ColumnName.MACHINE_ID, ColumnName.OPERATION_SLOT_ID);
-      converter.ConvertToNative (TableName.OPERATION_CYCLE, ColumnName.MACHINE_ID, ColumnName.OPERATION_CYCLE_ID);
-      converter.ConvertToNative (TableName.BETWEEN_CYCLES, ColumnName.MACHINE_ID, TableName.BETWEEN_CYCLES + "id");
-      converter.ConvertToNative (TableName.OPERATION_CYCLE_DELIVERABLE_PIECE, ColumnName.MACHINE_ID, TableName.OPERATION_CYCLE_DELIVERABLE_PIECE + "id");
+      converter.PartitionTable (TableName.OPERATION_SLOT, ColumnName.MACHINE_ID, ColumnName.OPERATION_SLOT_ID);
+      converter.PartitionTable (TableName.OPERATION_CYCLE, ColumnName.MACHINE_ID, ColumnName.OPERATION_CYCLE_ID);
+      converter.PartitionTable (TableName.BETWEEN_CYCLES, ColumnName.MACHINE_ID, TableName.BETWEEN_CYCLES + "id");
+      converter.PartitionTable (TableName.OPERATION_CYCLE_DELIVERABLE_PIECE, ColumnName.MACHINE_ID, TableName.OPERATION_CYCLE_DELIVERABLE_PIECE + "id");
 
       converter.AddForeignKey (TableName.OPERATION_CYCLE, "fk_operationcycle_operationslot", ColumnName.OPERATION_SLOT_ID, ColumnName.MACHINE_ID,
         TableName.OPERATION_SLOT, ColumnName.OPERATION_SLOT_ID, ColumnName.MACHINE_ID, true);
@@ -48,12 +48,12 @@ namespace Lemoine.GDBMigration
     {
       var converter = new NativePartitionConverter (Database);
       DropForeignKeys (converter);
-      converter.ConvertToPlain (TableName.OPERATION_CYCLE_DELIVERABLE_PIECE, ColumnName.MACHINE_ID, TableName.OPERATION_CYCLE_DELIVERABLE_PIECE + "id",
+      converter.UnpartitionTable (TableName.OPERATION_CYCLE_DELIVERABLE_PIECE, ColumnName.MACHINE_ID, TableName.OPERATION_CYCLE_DELIVERABLE_PIECE + "id",
         "operationcycledeliverablepiece_secondarykey");
-      converter.ConvertToPlain (TableName.BETWEEN_CYCLES, ColumnName.MACHINE_ID, TableName.BETWEEN_CYCLES + "id",
+      converter.UnpartitionTable (TableName.BETWEEN_CYCLES, ColumnName.MACHINE_ID, TableName.BETWEEN_CYCLES + "id",
         "betweencycles_previouscycleid_unique", "betweencycles_nextcycleid_unique");
-      converter.ConvertToPlain (TableName.OPERATION_CYCLE, ColumnName.MACHINE_ID, ColumnName.OPERATION_CYCLE_ID);
-      converter.ConvertToPlain (TableName.OPERATION_SLOT, ColumnName.MACHINE_ID, ColumnName.OPERATION_SLOT_ID);
+      converter.UnpartitionTable (TableName.OPERATION_CYCLE, ColumnName.MACHINE_ID, ColumnName.OPERATION_CYCLE_ID);
+      converter.UnpartitionTable (TableName.OPERATION_SLOT, ColumnName.MACHINE_ID, ColumnName.OPERATION_SLOT_ID);
       SetOperationForeignKey ("CASCADE", "");
 
       Database.ExecuteNonQuery ("""

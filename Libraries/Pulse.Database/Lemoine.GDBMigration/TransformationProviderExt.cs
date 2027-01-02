@@ -1243,7 +1243,7 @@ where table_schema='public' and table_name='{tableName}'");
         Database.ExecuteNonQuery ("BEGIN");
       }
       try {
-        new NativePartitionConverter (Database).ConvertToNative (tableName, keyColumn, idColumn);
+        new NativePartitionConverter (Database).PartitionTable (tableName, keyColumn, idColumn);
         if (ownTransaction) {
           Database.ExecuteNonQuery ("COMMIT");
         }

@@ -38,7 +38,7 @@ namespace Lemoine.GDBMigration
         // NOT VALID: it is validated once, by the conversion
         SetForeignKey (reference.Table, reference.Column, "RESTRICT", " NOT VALID");
       }
-      converter.ConvertToNative (TableName.REASON_SLOT, ColumnName.MACHINE_ID, ColumnName.REASON_SLOT_ID);
+      converter.PartitionTable (TableName.REASON_SLOT, ColumnName.MACHINE_ID, ColumnName.REASON_SLOT_ID);
     }
 
     /// <summary>
@@ -47,7 +47,7 @@ namespace Lemoine.GDBMigration
     override public void Down ()
     {
       var converter = new NativePartitionConverter (Database);
-      converter.ConvertToPlain (TableName.REASON_SLOT, ColumnName.MACHINE_ID, ColumnName.REASON_SLOT_ID);
+      converter.UnpartitionTable (TableName.REASON_SLOT, ColumnName.MACHINE_ID, ColumnName.REASON_SLOT_ID);
       foreach (var reference in REFERENCES) {
         SetForeignKey (reference.Table, reference.Column, "CASCADE", "");
       }

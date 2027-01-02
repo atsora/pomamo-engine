@@ -61,22 +61,23 @@ namespace Lemoine.GDBMigration
     }
 
     /// <summary>
-    /// Convert a table to the native partitioning. Nothing is done if the table does not exist or is already converted
+    /// Partition a table, whether it is partitioned by pg_fkpart or not partitioned yet.
+    /// Nothing is done if the table does not exist or is already natively partitioned
     /// </summary>
     /// <param name="table">Table in the public schema</param>
     /// <param name="keyColumn">Partition key, with a foreign key to machine, monitoredmachine, machinemodule or linetable</param>
     /// <param name="idColumn">Id column, that is the current primary key</param>
-    public void ConvertToNative (string table, string keyColumn, string idColumn) =>
+    public void PartitionTable (string table, string keyColumn, string idColumn) =>
       Run (table, keyColumn, idColumn, true);
 
     /// <summary>
-    /// Convert a natively partitioned table back to a table without any partition (also if it was partitioned by pg_fkpart before)
+    /// Change a natively partitioned table back to a table without any partition (also if it was partitioned by pg_fkpart before)
     /// </summary>
     /// <param name="table">Table in the public schema</param>
     /// <param name="keyColumn">Partition key</param>
     /// <param name="idColumn">Id column, that becomes the primary key</param>
     /// <param name="uniqueConstraints">Unique constraints the partition key was added to</param>
-    public void ConvertToPlain (string table, string keyColumn, string idColumn, params string[] uniqueConstraints) =>
+    public void UnpartitionTable (string table, string keyColumn, string idColumn, params string[] uniqueConstraints) =>
       Run (table, keyColumn, idColumn, false, uniqueConstraints);
 
     void Run (string table, string keyColumn, string idColumn, bool native, params string[] uniqueConstraints)
@@ -126,7 +127,7 @@ namespace Lemoine.GDBMigration
 
     /// <summary>
     /// Replace the references to a missing row (not enforced by pg_fkpart) by the reference to a default row, with a warning.
-    /// To run before ConvertToNative, that else deletes the rows with an orphan reference in a column that is not nullable
+    /// To run before PartitionTable, that else deletes the rows with an orphan reference in a column that is not nullable
     /// </summary>
     /// <param name="table"></param>
     /// <param name="column"></param>
@@ -161,7 +162,7 @@ namespace Lemoine.GDBMigration
 
     /// <summary>
     /// Replace the references of a summary table to some missing rows (not enforced by pg_fkpart) by a default row, or reset them,
-    /// then merge the summaries that get the same key because of it, with a warning. To run before ConvertToNative.
+    /// then merge the summaries that get the same key because of it, with a warning. To run before PartitionTable.
     /// The summaries without any orphan reference are not merged with each other
     /// </summary>
     /// <param name="table"></param>

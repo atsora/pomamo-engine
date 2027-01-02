@@ -82,7 +82,7 @@ namespace Lemoine.GDBMigration
       SetHistoryForeignKeys ("RESTRICT", " NOT VALID");
 
       foreach (var table in GetTables ()) {
-        converter.ConvertToNative (table, ColumnName.MACHINE_ID, table + "id");
+        converter.PartitionTable (table, ColumnName.MACHINE_ID, table + "id");
       }
     }
 
@@ -93,7 +93,7 @@ namespace Lemoine.GDBMigration
     {
       var converter = new NativePartitionConverter (Database);
       foreach (var table in GetTables ()) {
-        converter.ConvertToPlain (table, ColumnName.MACHINE_ID, table + "id");
+        converter.UnpartitionTable (table, ColumnName.MACHINE_ID, table + "id");
       }
       SetHistoryForeignKeys ("CASCADE", "");
     }

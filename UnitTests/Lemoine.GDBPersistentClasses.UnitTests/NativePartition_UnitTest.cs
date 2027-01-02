@@ -296,6 +296,48 @@ SELECT min (eventlevelid), '2091-05-07', 'TestNativePartition', '[]', {machine.I
     }
 
     /// <summary>
+    /// The facts and the events by machine are in the partitions of their machine,
+    /// two machines can have the same auto-reason state key,
+    /// and the quantities of a work order line are in the partition of its line
+    /// </summary>
+    [Test]
+    public void TestMachineAndLine ()
+    {
+      RunInRolledBackTransaction (() => {
+        var machine1 = CreateMachine ("TestNativePartitionFact1");
+        var machine2 = CreateMachine ("TestNativePartitionFact2");
+        foreach (var id in new[] { machine1.Id, machine2.Id }) {
+          Execute ($"INSERT INTO autoreasonstate (machineid, autoreasonstatekey, autoreasonstatevalue) VALUES ({id}, 'TestNativePartition', '')");
+        }
+        Execute ($@"
+INSERT INTO fact (machineid, factbegindatetime, factenddatetime, machinemodeid)
+SELECT {machine1.Id}, '2091-05-07', '2091-05-08', min (machinemodeid) FROM machinemode");
+        Execute ($@"
+INSERT INTO eventmachinegeneric (eventlevelid, eventdatetime, eventtype, eventdata, machineid)
+SELECT min (eventlevelid), '2091-05-07', 'TestNativePartition', '[]', {machine1.Id} FROM eventlevel");
+        Assert.Multiple (() => {
+          Assert.That (ScalarLong ($"SELECT count (*) FROM pgfkpart.fact_p{machine1.Id}"), Is.EqualTo (1));
+          Assert.That (ScalarString ("SELECT eventtable::text FROM eventall WHERE eventtype = 'TestNativePartition'"),
+            Is.EqualTo ("eventmachinegeneric"));
+        });
+        Execute ($"DELETE FROM machine WHERE machineid = {machine1.Id}");
+        Assert.Multiple (() => {
+          Assert.That (IsPartition ("fact", machine1.Id), Is.False);
+          Assert.That (IsPartition ("fact", machine2.Id), Is.True);
+        });
+
+        Execute ("INSERT INTO linetable (linename) VALUES ('TestNativePartition')");
+        var lineId = ScalarLong ("SELECT lineid FROM linetable WHERE linename = 'TestNativePartition'");
+        Assert.Multiple (() => {
+          Assert.That (IsPartition ("workorderline", lineId), Is.True);
+          Assert.That (IsPartition ("workorderlinequantity", lineId), Is.True);
+        });
+        Execute ($"DELETE FROM linetable WHERE lineid = {lineId}");
+        Assert.That (IsPartition ("workorderline", lineId), Is.False);
+      });
+    }
+
+    /// <summary>
     /// A table that is not natively partitioned is refused
     /// </summary>
     [Test]

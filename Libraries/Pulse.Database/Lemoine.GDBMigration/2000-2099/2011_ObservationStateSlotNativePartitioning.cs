@@ -34,7 +34,7 @@ namespace Lemoine.GDBMigration
       // NOT VALID: they are validated once, by the conversion
       SetForeignKey (TableName.MACHINE_OBSERVATION_STATE, ColumnName.MACHINE_OBSERVATION_STATE_ID, "RESTRICT", " NOT VALID");
       SetForeignKey (TableName.USER, ColumnName.USER_ID, "SET NULL", " NOT VALID");
-      converter.ConvertToNative (TableName.OBSERVATION_STATE_SLOT, ColumnName.MACHINE_ID, "observationstateslotid");
+      converter.PartitionTable (TableName.OBSERVATION_STATE_SLOT, ColumnName.MACHINE_ID, "observationstateslotid");
     }
 
     /// <summary>
@@ -43,7 +43,7 @@ namespace Lemoine.GDBMigration
     override public void Down ()
     {
       var converter = new NativePartitionConverter (Database);
-      converter.ConvertToPlain (TableName.OBSERVATION_STATE_SLOT, ColumnName.MACHINE_ID, "observationstateslotid");
+      converter.UnpartitionTable (TableName.OBSERVATION_STATE_SLOT, ColumnName.MACHINE_ID, "observationstateslotid");
       SetForeignKey (TableName.MACHINE_OBSERVATION_STATE, ColumnName.MACHINE_OBSERVATION_STATE_ID, "CASCADE", "");
       SetForeignKey (TableName.USER, ColumnName.USER_ID, "CASCADE", "");
     }
