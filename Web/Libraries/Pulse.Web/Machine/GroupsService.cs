@@ -1,4 +1,5 @@
 // Copyright (C) 2009-2023 Lemoine Automation Technologies
+// Copyright (C) 2026 Atsora Solutions
 //
 // SPDX-License-Identifier: Apache-2.0
 
@@ -74,15 +75,24 @@ namespace Pulse.Web.Machine
 
       var groupExtensions = ServiceProvider
         .Get (new Lemoine.Business.Extension.GlobalExtensions<IGroupExtension> (ext => ext.Initialize ()));
+      // Restricted user: filter the groups before building the DTOs,
+      // because the name of a group may also be used as the display of its category
+      Func<IGroup, bool> groupFilter = null;
+      if (!authorizedMachines.All) {
+        groupFilter = g => authorizedMachines.IsGroupAuthorized (g, m => FilterMachineByMachineMonitoringType (m, request));
+      }
       foreach (var groupExtension in groupExtensions
         .Where (ext => request.All || !ext.OmitInMachineSelection)
         .OrderBy (ext => ext.GroupCategoryName)
         .OrderBy (ext => ext.GroupCategorySortPriority)) {
         var groups = groupExtension.Groups
           .Where (g => IncludeGroupFromMachineMonitoringType (g, request));
+        if (groupFilter is not null) {
+          groups = groups.Where (groupFilter).ToList ();
+        }
         if (groups.Any ()) {
           var groupCategoryDTO = new GroupCategoryDTO (groupExtension.GroupCategoryName,
-            groupExtension.GroupCategorySortPriority, groupExtension.OmitGroupCategory, request.Zoom, groups, m => FilterMachineByMachineMonitoringType (m, request) && authorizedMachines.IsAuthorized (m));
+            groupExtension.GroupCategorySortPriority, groupExtension.OmitGroupCategory, request.Zoom, groups, m => FilterMachineByMachineMonitoringType (m, request) && authorizedMachines.IsAuthorized (m), groupFilter);
           response.GroupCategories.Add (groupCategoryDTO);
         }
       }
@@ -128,36 +138,8 @@ namespace Pulse.Web.Machine
             .ToList ();
         }
       }
-      else if (!authorizedMachines.All) { // Static groups needs to be filtered
-        foreach (GroupCategoryDTO gc in response.GroupCategories) {
-          gc.Groups = gc.Groups
-            .Where (g => g.Dynamic || IsStaticGroupAccessible (request, g, authorizedMachines))
-            .ToList ();
-        }
-        response.GroupCategories = response.GroupCategories
-          .Where (gc => gc.Groups.Any ())
-          .ToList ();
-      }
 
       return response;
-    }
-
-    bool IsStaticGroupAccessible (GroupsRequestDTO request, GroupDTO groupDto, AuthorizedMachinesResponse authorizedMachines)
-    {
-      if (authorizedMachines.All) {
-        return true;
-      }
-
-      var groupFromIdBusinessRequest = new Lemoine.Business.Machine.GroupFromId (groupDto.Id);
-      var group = ServiceProvider.Get (groupFromIdBusinessRequest);
-      if (null == group) {
-        log.Error ($"IsStaticGroupAccessible: group with id {groupDto.Id} does not exist => return false");
-        return false;
-      }
-      else { // null != group
-        return group.GetMachines ()
-          .Any (m => authorizedMachines.IsAuthorized (m) && FilterMachineByMachineMonitoringType (m, request));
-      }
     }
 
     bool FilterMachineByMachineMonitoringType (IMachine machine, GroupsRequestDTO request)

@@ -123,9 +123,11 @@ namespace Pulse.Web.Machine
       if (authorizedMachines.UserSpecific) {
         this.SpecificUser = this.HttpContext?.User;
       }
+      machines = machines
+        .Where (m => authorizedMachines.IsAuthorized (m))
+        .ToList ();
       var response = new MachinesFromGroupsResponseDTO ();
       response.MachineIds = machines
-        .Where (m => authorizedMachines.IsAuthorized (m))
         .Select (m => m.Id)
         .ToList ();
 

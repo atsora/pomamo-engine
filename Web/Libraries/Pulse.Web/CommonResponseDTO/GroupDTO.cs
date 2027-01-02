@@ -1,4 +1,5 @@
 // Copyright (C) 2009-2023 Lemoine Automation Technologies
+// Copyright (C) 2026 Atsora Solutions
 //
 // SPDX-License-Identifier: Apache-2.0
 
@@ -134,7 +135,8 @@ namespace Pulse.Web.CommonResponseDTO
     /// <param name="group"></param>
     /// <param name="zoom"></param>
     /// <param name="filter">optional: filter on machines</param>
-    public GroupDTO (IGroup group, bool zoom, Func<IMachine, bool> filter = null)
+    /// <param name="groupFilter">optional: filter on the sub-groups of the zoom, at all the levels</param>
+    public GroupDTO (IGroup group, bool zoom, Func<IMachine, bool> filter = null, Func<IGroup, bool> groupFilter = null)
       : this (group)
     {
       try {
@@ -160,9 +162,9 @@ namespace Pulse.Web.CommonResponseDTO
           }
           var subGroups = businessResponse.Children
             .Select (x => GetGroupFromId (x))
-            .Where (x => FilterSubGroup (x, filter));
+            .Where (x => FilterSubGroup (x, filter) && (groupFilter is null || groupFilter (x)));
           this.Zoom = subGroups
-            .Select (g => new GroupDTO (g, zoom, filter))
+            .Select (g => new GroupDTO (g, zoom, filter, groupFilter))
             .ToList ();
         }
       }

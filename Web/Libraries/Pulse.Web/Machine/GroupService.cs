@@ -1,4 +1,5 @@
 // Copyright (C) 2009-2023 Lemoine Automation Technologies
+// Copyright (C) 2026 Atsora Solutions
 //
 // SPDX-License-Identifier: Apache-2.0
 
@@ -14,6 +15,7 @@ using Lemoine.Extensions.Web.Interfaces;
 using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
 using Lemoine.Web;
+using Lemoine.Business.Machine;
 using Pulse.Extensions.Web.Responses;
 using Lemoine.WebMiddleware.HttpContext;
 
@@ -79,6 +81,12 @@ namespace Pulse.Web.Machine
     /// <returns></returns>
     public override object GetWithoutCache (GroupRequestDTO request)
     {
+      var authorizedMachines = Lemoine.Business.ServiceProvider
+        .Get (new Lemoine.Business.Machine.AuthorizedMachines (this.HttpContext?.User));
+      if (authorizedMachines.UserSpecific) {
+        this.SpecificUser = this.HttpContext?.User;
+      }
+
       var groupId = request.GroupId;
       var groupRequest = new Lemoine.Business.Machine.GroupFromId (groupId);
       var group = Lemoine.Business.ServiceProvider
@@ -90,15 +98,14 @@ namespace Pulse.Web.Machine
         }
         return new ErrorDTO ("Invalid group", ErrorStatus.WrongRequestParameter);
       }
+      if (!authorizedMachines.IsGroupAuthorized (group)) {
+        log.Warn ($"GetWithoutCache: group with id {request.GroupId} is not authorized");
+        // Same response as for a group that does not exist
+        return new ErrorDTO ("Invalid group", ErrorStatus.WrongRequestParameter);
+      }
 
       var response = new GroupDTO (group);
       if (request.MachineList) {
-        // Filter machines if the user is logged or if a login is required
-        var businessRequest = new Lemoine.Business.Machine.AuthorizedMachines (this.HttpContext?.User);
-        var authorizedMachines = Lemoine.Business.ServiceProvider.Get (businessRequest);
-        if (authorizedMachines.UserSpecific) {
-          this.SpecificUser = this.HttpContext?.User;
-        }
         response.Machines = group
           .GetMachines ()
           .Where (m => authorizedMachines.IsAuthorized (m))

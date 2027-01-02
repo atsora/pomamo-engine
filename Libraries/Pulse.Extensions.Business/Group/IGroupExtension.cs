@@ -1,4 +1,5 @@
 // Copyright (C) 2009-2023 Lemoine Automation Technologies
+// Copyright (C) 2026 Atsora Solutions
 //
 // SPDX-License-Identifier: Apache-2.0
 
@@ -31,7 +32,11 @@ namespace Lemoine.Extensions.Business.Group
     /// </summary>
     Empty = 2,
     /// <summary>
-    /// The group id matches the group extension rules and the extension defines dynamic groups
+    /// The group id matches the group extension rules and the extension defines dynamic groups:
+    /// the groups themselves come from the production (for example the parts in progress).
+    ///
+    /// Their names may then reveal some production data: they are only visible by the users
+    /// who have access to at least one of their machines
     /// </summary>
     Dynamic = 3,
   }

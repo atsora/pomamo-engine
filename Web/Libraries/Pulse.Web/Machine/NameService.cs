@@ -1,4 +1,5 @@
 // Copyright (C) 2009-2023 Lemoine Automation Technologies
+// Copyright (C) 2026 Atsora Solutions
 //
 // SPDX-License-Identifier: Apache-2.0
 
@@ -12,6 +13,11 @@ using Lemoine.ModelDAO;
 using Pulse.Web.CommonResponseDTO;
 using Lemoine.Extensions.Web.Responses;
 using Lemoine.Web;
+using Lemoine.Business.Machine;
+using Lemoine.Extensions.Web.Interfaces;
+using Lemoine.WebMiddleware.HttpContext;
+using Microsoft.AspNetCore.Http;
+using System.Security.Claims;
 
 namespace Pulse.Web.Machine
 {
@@ -20,8 +26,20 @@ namespace Pulse.Web.Machine
   /// </summary>
   public class NameService
     : GenericCachedService<NameRequestDTO>
+    , IHttpContextSupport
+    , IUserSpecificResponseSupport
   {
     static readonly ILog log = LogManager.GetLogger (typeof (NameService).FullName);
+
+    /// <summary>
+    /// <see cref="IHttpContextSupport"/>
+    /// </summary>
+    public HttpContext HttpContext { get; set; }
+
+    /// <summary>
+    /// <see cref="IUserSpecificResponseSupport"/>
+    /// </summary>
+    public ClaimsPrincipal SpecificUser { get; set; }
 
     #region Constructors
     /// <summary>
@@ -42,18 +60,24 @@ namespace Pulse.Web.Machine
     {
       Debug.Assert (null != request);
 
+      var authorizedMachines = Lemoine.Business.ServiceProvider
+        .Get (new Lemoine.Business.Machine.AuthorizedMachines (this.HttpContext?.User));
+      if (authorizedMachines.UserSpecific) {
+        this.SpecificUser = this.HttpContext?.User;
+      }
+
       if (0 < request.MachineId) {
-        return GetByMachine (request, request.MachineId);
+        return GetByMachine (request.MachineId, authorizedMachines);
       }
       else if (0 < request.Id) {
-        return GetByMachine (request, request.Id);
+        return GetByMachine (request.Id, authorizedMachines);
       }
       else {
-        return GetByGroup (request);
+        return GetByGroup (request, authorizedMachines);
       }
     }
 
-    object GetByGroup (NameRequestDTO request)
+    object GetByGroup (NameRequestDTO request, AuthorizedMachinesResponse authorizedMachines)
     {
       var groupId = request.GroupId;
       if (string.IsNullOrEmpty (groupId)) {
@@ -72,12 +96,17 @@ namespace Pulse.Web.Machine
         }
         return new ErrorDTO ("Invalid group", ErrorStatus.WrongRequestParameter);
       }
+      if (!authorizedMachines.IsGroupAuthorized (group)) {
+        log.Warn ($"GetByGroup: group with id {request.GroupId} is not authorized");
+        // Same response as for a group that does not exist
+        return new ErrorDTO ("Invalid group", ErrorStatus.WrongRequestParameter);
+      }
 
       var response = new NameResponseDTO (group);
       return response;
     }
 
-    object GetByMachine (NameRequestDTO request, int machineId)
+    object GetByMachine (int machineId, AuthorizedMachinesResponse authorizedMachines)
     {
       using (var session = ModelDAOHelper.DAOFactory.OpenSession ()) {
         var machine = ModelDAOHelper.DAOFactory.MachineDAO.FindById (machineId);
@@ -85,6 +114,11 @@ namespace Pulse.Web.Machine
           if (log.IsErrorEnabled) {
             log.Error ($"GetByMachine: machine with id {machineId} does not exist");
           }
+          return new ErrorDTO ("Invalid machine id", ErrorStatus.WrongRequestParameter);
+        }
+        if (!authorizedMachines.IsAuthorized (machine)) {
+          log.Warn ($"GetByMachine: machine with id {machineId} is not authorized");
+          // Same response as for a machine that does not exist
           return new ErrorDTO ("Invalid machine id", ErrorStatus.WrongRequestParameter);
         }
 

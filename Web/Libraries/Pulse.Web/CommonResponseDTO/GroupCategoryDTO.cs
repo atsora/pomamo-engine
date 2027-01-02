@@ -1,4 +1,5 @@
 // Copyright (C) 2009-2023 Lemoine Automation Technologies
+// Copyright (C) 2026 Atsora Solutions
 //
 // SPDX-License-Identifier: Apache-2.0
 
@@ -66,8 +67,9 @@ namespace Pulse.Web.CommonResponseDTO
     /// <param name="zoom">Zoom in groups when available</param>
     /// <param name="groups">not null</param>
     /// <param name="filter">Optional: filter on machines</param>
-    public GroupCategoryDTO (string name, double sortPriority, bool omitGroupCategory, bool zoom, IEnumerable<IGroup> groups, Func<IMachine, bool> filter = null)
-      : this (name, sortPriority, omitGroupCategory, groups.Select (g => new GroupDTO (g, zoom, filter)))
+    /// <param name="groupFilter">Optional: filter on the sub-groups of the zoom</param>
+    public GroupCategoryDTO (string name, double sortPriority, bool omitGroupCategory, bool zoom, IEnumerable<IGroup> groups, Func<IMachine, bool> filter = null, Func<IGroup, bool> groupFilter = null)
+      : this (name, sortPriority, omitGroupCategory, groups.Select (g => new GroupDTO (g, zoom, filter, groupFilter)))
     {
     }
 

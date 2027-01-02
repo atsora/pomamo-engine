@@ -1,4 +1,5 @@
 // Copyright (C) 2009-2023 Lemoine Automation Technologies
+// Copyright (C) 2026 Atsora Solutions
 //
 // SPDX-License-Identifier: Apache-2.0
 
@@ -11,6 +12,11 @@ using Lemoine.Core.Log;
 using Pulse.Web.CommonResponseDTO;
 using Lemoine.Extensions.Web.Responses;
 using Lemoine.Web;
+using Lemoine.Business.Machine;
+using Lemoine.Extensions.Web.Interfaces;
+using Lemoine.WebMiddleware.HttpContext;
+using Microsoft.AspNetCore.Http;
+using System.Security.Claims;
 
 namespace Pulse.Web.Machine
 {
@@ -19,8 +25,20 @@ namespace Pulse.Web.Machine
   /// </summary>
   public class GroupZoomOutService
     : GenericCachedService<GroupZoomOutRequestDTO>
+    , IHttpContextSupport
+    , IUserSpecificResponseSupport
   {
     static readonly ILog log = LogManager.GetLogger (typeof (GroupZoomOutService).FullName);
+
+    /// <summary>
+    /// <see cref="IHttpContextSupport"/>
+    /// </summary>
+    public HttpContext HttpContext { get; set; }
+
+    /// <summary>
+    /// <see cref="IUserSpecificResponseSupport"/>
+    /// </summary>
+    public ClaimsPrincipal SpecificUser { get; set; }
 
     #region Constructors
     /// <summary>
@@ -46,6 +64,16 @@ namespace Pulse.Web.Machine
         return new ErrorDTO ("No group id is defined", ErrorStatus.WrongRequestParameter);
       }
 
+      var authorizedMachines = Lemoine.Business.ServiceProvider
+        .Get (new Lemoine.Business.Machine.AuthorizedMachines (this.HttpContext?.User));
+      if (authorizedMachines.UserSpecific) {
+        this.SpecificUser = this.HttpContext?.User;
+      }
+      if (!authorizedMachines.IsGroupAuthorized (request.GroupId)) {
+        log.Warn ($"GetWithoutCache: group with id {request.GroupId} is not authorized");
+        return new GroupZoomOutResponseDTO (); // Same response as for a group without any zoom
+      }
+
       var businessRequest = new Lemoine.Business.Machine.GroupZoomOut (request.GroupId);
       var businessResponse = Lemoine.Business.ServiceProvider
         .Get (businessRequest);
@@ -54,6 +82,10 @@ namespace Pulse.Web.Machine
         return new ErrorDTO ("Unexpected null response", ErrorStatus.UnexpectedError);
       }
       var responseDto = new GroupZoomOutResponseDTO ();
+      if (!string.IsNullOrEmpty (businessResponse.Parent) && !authorizedMachines.IsGroupAuthorized (businessResponse.Parent)) {
+        log.Warn ($"GetWithoutCache: parent {businessResponse.Parent} of {request.GroupId} is not authorized");
+        return responseDto;
+      }
       responseDto.Dynamic = businessResponse.Dynamic;
       responseDto.Parent = businessResponse.Parent;
       if (log.IsDebugEnabled) {
